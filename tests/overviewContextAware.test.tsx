@@ -205,4 +205,16 @@ describe('OverviewPage - Hybrid Context-Aware Overview', () => {
     expect(screen.getByText('Event Scans')).toBeTruthy();
     expect(screen.getByText('Attendees')).toBeTruthy();
   });
+
+  it('displays skeleton loading state while loading data', () => {
+    vi.spyOn(adminService, 'getActiveEvent').mockReturnValue(new Promise(() => {}));
+
+    render(
+      <BrowserRouter>
+        <OverviewPage />
+      </BrowserRouter>
+    );
+
+    expect(screen.getByTestId('overview-skeleton')).toBeTruthy();
+  });
 });
