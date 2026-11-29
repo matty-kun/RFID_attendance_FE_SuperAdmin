@@ -282,7 +282,7 @@ export function OverviewPage() {
           term: currentTerm || terms[0],
           eventsInTerm: termEvents,
           totalScans: reportRes?.summary?.totalScans ?? 0,
-          uniqueStudents: reportRes?.summary?.uniqueStudents ?? 0,
+          uniqueStudents: reportRes?.summary?.uniqueStudents ?? reportRes?.summary?.studentsCheckedIn ?? 0,
           trend,
           checkpoints,
           roster,
@@ -718,9 +718,9 @@ export function OverviewPage() {
       </section>
 
       {/* Main Charts Row */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-3 min-w-0">
         {/* Attendance Volume Chart */}
-        <div className="rounded-3xl border border-[#E5E0EB] bg-white p-6 shadow-xs lg:col-span-2 flex flex-col justify-between">
+        <div className="min-w-0 rounded-3xl border border-[#E5E0EB] bg-white p-6 shadow-xs lg:col-span-2 flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -906,7 +906,7 @@ export function OverviewPage() {
         </div>
 
         {/* Checkpoint Activity List */}
-        <div className="rounded-3xl border border-[#E5E0EB] bg-white shadow-xs overflow-hidden flex flex-col justify-between">
+        <div className="min-w-0 rounded-3xl border border-[#E5E0EB] bg-white shadow-xs overflow-hidden flex flex-col justify-between">
           <div className="p-6 pb-2">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#24133F]">Checkpoint activity</h2>

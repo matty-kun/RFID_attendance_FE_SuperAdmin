@@ -174,7 +174,7 @@ export function Header() {
         />
       </div>
 
-      <nav aria-label="Main navigation" className="order-3 flex max-w-full gap-1.5 overflow-x-auto rounded-xl bg-[#F2F1F5] p-1.5 md:absolute md:left-[calc(50%+32px)] md:order-2 md:-translate-x-1/2">
+      <nav aria-label="Main navigation" className="order-3 flex max-w-full gap-1.5 overflow-x-auto rounded-xl bg-[#F2F1F5] p-1.5 md:order-2 shrink-0 xl:absolute xl:left-[calc(50%+32px)] xl:-translate-x-1/2">
         {navigation.map((item) => (
           <NavTab key={item.path} name={item.name} path={item.path} icon={item.icon} />
         ))}
