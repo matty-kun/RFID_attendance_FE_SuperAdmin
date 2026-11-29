@@ -14,9 +14,9 @@ import { StudentProfileDrawer } from '../features/students/views/StudentProfileD
 import type { StudentRecord } from '../features/students/models';
 
 type Snapshot = {
-  summary: { studentsCheckedIn: number; timeIns: number; timeOuts: number; totalScans: number };
+  summary: { studentsCheckedIn: number; uniqueStudents?: number; timeIns: number; timeOuts: number; totalScans: number };
   trend: { day: string; timeIns: number; timeOuts: number }[];
-  sessions: { eventId: string; eventName: string; date: string; eventStartDate: string; period: string; timeIns: number; timeOuts: number }[];
+  sessions: { sessionId?: string; sessionName?: string; eventId: string; eventName: string; date: string; eventStartDate: string; period: string; timeIns: number; timeOuts: number }[];
   checkpoints: { name: string; inScans: number; outScans: number; total: number }[];
   courses: ReportCourseItem[];
   rows: {
@@ -380,11 +380,72 @@ export function ReportsPage() {
   const yAxisMax = Math.max(4, Math.ceil(maxSingleTrend * 1.25));
   const yAxisMid = Math.round(yAxisMax / 2);
   const sessionBreakdown: ReportSessionItem[] = useMemo(() => {
-    const multipleEvents = new Set((snapshot?.sessions ?? []).map(row => row.eventId)).size > 1;
-    return (snapshot?.sessions ?? []).map(row => ({ id: `${row.eventId}::${row.date}::${row.period}`,
-      name: `${multipleEvents ? `${row.eventName} · ` : ''}Day ${Math.max(1, Math.round((Date.parse(row.date) - Date.parse(row.eventStartDate)) / 86400000) + 1)} · ${row.period}`,
-      timeIns: row.timeIns, timeOuts: row.timeOuts }));
-  }, [snapshot]);
+    if (!snapshot) return [];
+
+    // When a specific event is selected and event sessions are loaded, ensure all configured event sessions are listed
+    if (event !== 'all' && eventSessionsList.length > 0) {
+      const ev = termEvents.find((e) => e.id === event);
+      const evStartDate = ev?.start_date ? ev.start_date.substring(0, 10) : '';
+
+      const filteredSessions = eventSessionsList.filter(
+        (s) => session === 'all' || s.name === session
+      );
+
+      return [...filteredSessions]
+        .sort((a, b) => {
+          const dateDiff = a.date.localeCompare(b.date);
+          if (dateDiff !== 0) return dateDiff;
+          return (a.time_in_start || '').localeCompare(b.time_in_start || '');
+        })
+        .map((sess) => {
+          const matchedStat = (snapshot.sessions ?? []).find(
+            (stat: any) =>
+              (stat.sessionId && stat.sessionId === sess.id) ||
+              (stat.sessionName && stat.sessionName === sess.name && stat.date === sess.date) ||
+              (stat.date === sess.date &&
+                ((sess.time_in_start < '12:00' && stat.period === 'Morning') ||
+                  (sess.time_in_start >= '12:00' && sess.time_in_start < '18:00' && stat.period === 'Afternoon') ||
+                  (sess.time_in_start >= '18:00' && stat.period === 'Evening')))
+          );
+
+          let dayNum = 1;
+          if (evStartDate && sess.date >= evStartDate) {
+            dayNum = Math.max(1, Math.round((Date.parse(sess.date) - Date.parse(evStartDate)) / 86400000) + 1);
+          }
+
+          const period =
+            sess.time_in_start < '12:00'
+              ? 'Morning'
+              : sess.time_in_start < '18:00'
+              ? 'Afternoon'
+              : 'Evening';
+
+          const displayName = sess.name || `Day ${dayNum} · ${period}`;
+
+          return {
+            id: sess.id,
+            name: displayName,
+            timeIns: matchedStat?.timeIns ?? 0,
+            timeOuts: matchedStat?.timeOuts ?? 0,
+          };
+        });
+    }
+
+    // Default across all events or when specific session list is not loaded
+    const multipleEvents = new Set((snapshot.sessions ?? []).map((row) => row.eventId)).size > 1;
+    return (snapshot.sessions ?? []).map((row) => {
+      const dayNum = row.eventStartDate
+        ? Math.max(1, Math.round((Date.parse(row.date) - Date.parse(row.eventStartDate)) / 86400000) + 1)
+        : 1;
+      const sessionLabel = row.sessionName || `Day ${dayNum} · ${row.period}`;
+      return {
+        id: row.sessionId || `${row.eventId}::${row.date}::${row.period}`,
+        name: `${multipleEvents ? `${row.eventName} · ` : ''}${sessionLabel}`,
+        timeIns: row.timeIns,
+        timeOuts: row.timeOuts,
+      };
+    });
+  }, [snapshot, event, eventSessionsList, termEvents, session]);
   const checkpointList: ReportCheckpointItem[] = snapshot?.checkpoints ?? [];
   const courseList: ReportCourseItem[] = snapshot?.courses ?? [];
   const eventsById = useMemo(() => new Map(events.map(item => [item.id, item.name])), [events]);
@@ -516,13 +577,13 @@ export function ReportsPage() {
       </div>
 
       {/* Filter Bar */}
-      <div className="flex items-start justify-between gap-3 w-full">
-        {/* Left: Filters that wrap together without dropping Export down alone */}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 w-full">
+        {/* Left: Filters that wrap together cleanly */}
         <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
           {/* Event Filter Dropdown (compact with max-w so long event titles truncate cleanly) */}
           <Dropdown
             className="shrink-0"
-            buttonClassName="h-10 px-2.5 text-xs max-w-[190px] sm:max-w-[220px]"
+            buttonClassName="h-10 px-2.5 text-xs max-w-[170px] sm:max-w-[200px] truncate"
             value={event}
             onChange={(value) => {
               setEvent(value);
@@ -554,7 +615,7 @@ export function ReportsPage() {
           {matchedEvent && eventDays.length > 0 && (
             <Dropdown
               className="shrink-0"
-              buttonClassName="h-10 px-2.5 text-xs whitespace-nowrap"
+              buttonClassName="h-10 px-2.5 text-xs max-w-[130px] sm:max-w-[150px] truncate"
               value={selectedDayValue}
               onChange={(val) => {
                 if (val === 'all') {
@@ -575,7 +636,7 @@ export function ReportsPage() {
           {/* Session Filter */}
           <Dropdown
             className="shrink-0"
-            buttonClassName="h-10 px-2.5 text-xs whitespace-nowrap"
+            buttonClassName="h-10 px-2.5 text-xs max-w-[150px] sm:max-w-[180px] truncate"
             value={session}
             onChange={setSession}
             icon={<Clock className="h-4 w-4 text-[#756883]" />}
@@ -588,7 +649,7 @@ export function ReportsPage() {
           {/* Course Filter */}
           <Dropdown
             className="shrink-0"
-            buttonClassName="h-10 px-2.5 text-xs whitespace-nowrap"
+            buttonClassName="h-10 px-2.5 text-xs max-w-[140px] sm:max-w-[170px] truncate"
             value={course}
             onChange={setCourse}
             icon={<GraduationCap className="h-4 w-4 text-[#756883]" />}
@@ -601,7 +662,7 @@ export function ReportsPage() {
           {/* Type Filter */}
           <Dropdown
             className="shrink-0"
-            buttonClassName="h-10 px-2.5 text-xs whitespace-nowrap"
+            buttonClassName="h-10 px-2.5 text-xs max-w-[120px] sm:max-w-[140px] truncate"
             value={type}
             onChange={setType}
             icon={<ArrowRightLeft className="h-4 w-4 text-[#756883]" />}
@@ -615,7 +676,7 @@ export function ReportsPage() {
           {/* Location Filter */}
           <Dropdown
             className="shrink-0"
-            buttonClassName="h-10 px-2.5 text-xs whitespace-nowrap"
+            buttonClassName="h-10 px-2.5 text-xs max-w-[140px] sm:max-w-[170px] truncate"
             value={location}
             onChange={setLocation}
             icon={<MapPin className="h-4 w-4 text-[#756883]" />}
@@ -626,8 +687,8 @@ export function ReportsPage() {
           />
         </div>
 
-        {/* Right: Actions (permanently anchored top-right, NEVER drops below) */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Right: Actions */}
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
           {selected.length > 0 && (
             <button
               type="button"
@@ -685,9 +746,9 @@ export function ReportsPage() {
       </div>
 
       {/* Row 1: Attendance Trend (Card 1) & Session Breakdown (Card 2) */}
-      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr] min-w-0">
         {/* Card 1: Attendance Trend */}
-        <section className="flex flex-col h-full justify-between rounded-[24px] border border-[#E5E0EB] bg-white p-6">
+        <section className="min-w-0 flex flex-col h-full justify-between rounded-[24px] border border-[#E5E0EB] bg-white p-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -729,7 +790,7 @@ export function ReportsPage() {
               </div>
 
               {/* Main Chart Area */}
-              <div className="relative flex-1 flex flex-col justify-between overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="relative flex-1 flex flex-col justify-between overflow-x-auto [scrollbar-width:thin] pb-2">
                 {/* Horizontal Grid Guidelines */}
                 <div className="pointer-events-none absolute inset-x-0 top-0 bottom-6 flex flex-col justify-between z-0">
                   <div className="w-full border-b border-dashed border-slate-100" />
@@ -750,7 +811,7 @@ export function ReportsPage() {
                         key={item.day}
                         onMouseEnter={() => setHoveredTrendIdx(idx)}
                         onMouseLeave={() => setHoveredTrendIdx(null)}
-                        className={`relative flex-1 flex flex-col items-center justify-end h-full rounded-xl transition-all cursor-pointer py-1 ${
+                        className={`relative flex-1 min-w-[38px] sm:min-w-[44px] flex flex-col items-center justify-end h-full rounded-xl transition-all cursor-pointer py-1 ${
                           isHovered ? 'bg-purple-50/50' : ''
                         }`}
                       >
@@ -842,7 +903,7 @@ export function ReportsPage() {
         </section>
 
         {/* Card 2: Session Breakdown */}
-        <section className="flex flex-col h-full rounded-[24px] border border-[#E5E0EB] bg-white overflow-hidden">
+        <section className="min-w-0 flex flex-col h-full rounded-[24px] border border-[#E5E0EB] bg-white overflow-hidden">
           <div className="p-6 pb-2 shrink-0">
             <h2 className="text-lg font-bold text-[#24133F]">Session Breakdown</h2>
             <p className="text-xs text-[#756883] mt-0.5">Recorded scans by event day and session period</p>
@@ -852,9 +913,9 @@ export function ReportsPage() {
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-white z-10 shadow-[0_1px_0_0_#F1EEF4]">
                 <tr className="text-[#756883] font-medium">
-                  <th className="py-2.5 pl-6 pr-3 font-medium">Event Day · Period</th>
-                  <th className="py-2.5 px-3 font-medium">Time In</th>
-                  <th className="py-2.5 pl-3 pr-6 font-medium">Time Out</th>
+                  <th className="py-2.5 pl-6 pr-3 font-medium">Event Session</th>
+                  <th className="py-2.5 px-3 font-medium whitespace-nowrap">Time In</th>
+                  <th className="py-2.5 pl-3 pr-6 font-medium whitespace-nowrap">Time Out</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1EEF4]">
@@ -873,7 +934,9 @@ export function ReportsPage() {
                 ) : (
                   sessionBreakdown.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-2.5 pl-6 pr-3 text-[#756883] font-normal">{row.name}</td>
+                      <td className="py-2.5 pl-6 pr-3 text-[#756883] font-normal truncate max-w-[180px] sm:max-w-[240px]" title={row.name}>
+                        {row.name}
+                      </td>
                       <td className="py-2.5 px-3 text-[#756883]">{row.timeIns}</td>
                       <td className="py-2.5 pl-3 pr-6 text-[#756883]">{row.timeOuts}</td>
                     </tr>
@@ -886,9 +949,9 @@ export function ReportsPage() {
       </div>
 
       {/* Checkpoints and Course Breakdown */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 min-w-0">
         {/* Checkpoints */}
-        <section className="flex flex-col h-full rounded-[24px] border border-[#E5E0EB] bg-white overflow-hidden">
+        <section className="min-w-0 flex flex-col h-full rounded-[24px] border border-[#E5E0EB] bg-white overflow-hidden">
           <div className="p-6 pb-2 shrink-0">
             <h2 className="text-lg font-bold text-[#24133F]">Checkpoints</h2>
             <p className="text-xs text-[#756883] mt-0.5">Scans by checkpoint location</p>
@@ -899,9 +962,9 @@ export function ReportsPage() {
               <thead className="sticky top-0 bg-white z-10 shadow-[0_1px_0_0_#F1EEF4]">
                 <tr className="text-[#756883] font-medium">
                   <th className="py-2.5 pl-6 pr-3 font-medium">Checkpoint</th>
-                  <th className="px-3 py-2.5 font-medium">In Scans</th>
-                  <th className="px-3 py-2.5 font-medium">Out Scans</th>
-                  <th className="py-2.5 pl-3 pr-6 text-right font-medium">Total</th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap">In Scans</th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap">Out Scans</th>
+                  <th className="py-2.5 pl-3 pr-6 text-right font-medium whitespace-nowrap">Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1EEF4]">
@@ -920,7 +983,7 @@ export function ReportsPage() {
                 ) : (
                   checkpointList.map((row) => (
                     <tr key={row.name} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-2.5 pl-6 pr-3 text-[#756883] font-normal">{row.name}</td>
+                      <td className="py-2.5 pl-6 pr-3 text-[#756883] font-normal truncate max-w-[170px] sm:max-w-[220px]" title={row.name}>{row.name}</td>
                       <td className="px-3 py-2.5 text-[#756883]">{row.inScans.toLocaleString()}</td>
                       <td className="px-3 py-2.5 text-[#756883]">{row.outScans.toLocaleString()}</td>
                       <td className="py-2.5 pl-3 pr-6 text-right text-[#756883] font-medium">{row.total.toLocaleString()}</td>
@@ -933,7 +996,7 @@ export function ReportsPage() {
         </section>
 
         {/* Course Breakdown */}
-        <section className="flex flex-col h-full rounded-[24px] border border-[#E5E0EB] bg-white overflow-hidden">
+        <section className="min-w-0 flex flex-col h-full rounded-[24px] border border-[#E5E0EB] bg-white overflow-hidden">
           <div className="p-6 pb-2 shrink-0">
             <h2 className="text-lg font-bold text-[#24133F]">Course Breakdown</h2>
             <p className="mt-0.5 text-xs text-[#756883]">Scan counts follow the selected filters. Active roster is the current student count per course.</p>
@@ -944,9 +1007,9 @@ export function ReportsPage() {
               <thead className="sticky top-0 bg-white z-10 shadow-[0_1px_0_0_#F1EEF4]">
                 <tr className="text-[#756883] font-medium">
                   <th className="py-2.5 pl-6 pr-3 font-medium">Courses</th>
-                  <th className="px-3 py-2.5 font-medium">Active roster</th>
-                  <th className="px-3 py-2.5 font-medium">Time In</th>
-                  <th className="py-2.5 pl-3 pr-6 text-right font-medium">Time Out</th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap">Active roster</th>
+                  <th className="px-3 py-2.5 font-medium whitespace-nowrap">Time In</th>
+                  <th className="py-2.5 pl-3 pr-6 text-right font-medium whitespace-nowrap">Time Out</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1EEF4]">
@@ -965,7 +1028,7 @@ export function ReportsPage() {
                 ) : (
                   courseList.map((row) => (
                     <tr key={row.course} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-2.5 pl-6 pr-3 text-[#756883] font-normal">{row.course}</td>
+                      <td className="py-2.5 pl-6 pr-3 text-[#756883] font-normal truncate max-w-[170px] sm:max-w-[220px]" title={row.course}>{row.course}</td>
                       <td className="px-3 py-2.5 text-[#756883]">{row.expected}</td>
                       <td className="px-3 py-2.5 text-[#756883]">{row.timeIn}</td>
                       <td className="py-2.5 pl-3 pr-6 text-right text-[#756883]">{row.timeOut}</td>
@@ -979,7 +1042,7 @@ export function ReportsPage() {
       </div>
 
       {/* Student Attendance Records */}
-      <section className="rounded-[24px] border border-[#E5E0EB] bg-white p-6">
+      <section className="min-w-0 rounded-[24px] border border-[#E5E0EB] bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-[#24133F]">Student Attendance Records</h2>
@@ -1067,9 +1130,9 @@ export function ReportsPage() {
                   <td className="px-3 py-3 text-[#24133F] whitespace-nowrap">
                     {record.course || '-'}
                   </td>
-                  <td className="px-3 py-3 text-[#24133F]">
-                    <div className="font-semibold text-xs leading-tight">{record.event || '-'}</div>
-                    <div className="text-[11px] text-[#756883] mt-0.5 leading-tight">{formatReportSessionLabel(record) || '-'}</div>
+                  <td className="px-3 py-3 text-[#24133F] max-w-[200px]">
+                    <div className="font-semibold text-xs leading-tight truncate" title={record.event || '-'}>{record.event || '-'}</div>
+                    <div className="text-[11px] text-[#756883] mt-0.5 leading-tight truncate" title={formatReportSessionLabel(record) || '-'}>{formatReportSessionLabel(record) || '-'}</div>
                   </td>
                   <td className="px-3 py-3 text-center text-[#24133F] whitespace-nowrap">
                     {record.timeIn || '-'}
