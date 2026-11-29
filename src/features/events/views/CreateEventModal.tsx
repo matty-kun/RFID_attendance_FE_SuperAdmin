@@ -529,6 +529,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
             time_in_end,
             time_out_start,
             time_out_end,
+            skip_notification: true,
           });
 
           const timeInLocationIds = Array.from(
@@ -542,6 +543,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
             await adminService.saveSessionLocations(createdSession.id, {
               time_in_location_ids: timeInLocationIds,
               time_out_location_ids: timeOutLocationIds.length > 0 ? timeOutLocationIds : timeInLocationIds,
+              skip_notification: true,
             });
           }
         }
