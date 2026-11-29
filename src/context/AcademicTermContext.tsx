@@ -31,9 +31,13 @@ export const AcademicTermProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const hasLoadedRef = React.useRef(false);
+
   const refreshTerms = useCallback(async () => {
     try {
-      setIsLoading(true);
+      if (!hasLoadedRef.current) {
+        setIsLoading(true);
+      }
       setError(null);
       const [fetchedActive, fetchedTerms] = await Promise.all([
         academicTermService.getActiveTerm().catch(() => null),
@@ -41,8 +45,12 @@ export const AcademicTermProvider: React.FC<{ children: React.ReactNode }> = ({ 
       ]);
 
       const termList = Array.isArray(fetchedTerms) ? fetchedTerms : [];
-      setTerms(termList);
-      setActiveTermState(fetchedActive);
+      setTerms((prev) =>
+        JSON.stringify(prev) === JSON.stringify(termList) ? prev : termList
+      );
+      setActiveTermState((prev) =>
+        JSON.stringify(prev) === JSON.stringify(fetchedActive) ? prev : fetchedActive
+      );
 
       // Restore previously chosen term from storage, or fallback to activeTerm, or first term
       const storedId = localStorage.getItem(SELECTED_TERM_STORAGE_KEY);
@@ -54,10 +62,13 @@ export const AcademicTermProvider: React.FC<{ children: React.ReactNode }> = ({ 
         matchedTerm = fetchedActive || termList[0] || null;
       }
 
-      setSelectedTermState(matchedTerm);
+      setSelectedTermState((prev) =>
+        JSON.stringify(prev) === JSON.stringify(matchedTerm) ? prev : matchedTerm
+      );
       if (matchedTerm) {
         localStorage.setItem(SELECTED_TERM_STORAGE_KEY, matchedTerm.id);
       }
+      hasLoadedRef.current = true;
     } catch (err: any) {
       const msg = err?.message || 'Failed to load academic terms.';
       setError(msg);
@@ -70,14 +81,10 @@ export const AcademicTermProvider: React.FC<{ children: React.ReactNode }> = ({ 
     void refreshTerms();
 
     const handleRefresh = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshTerms();
-      }
+      void refreshTerms();
     };
-    window.addEventListener('visibilitychange', handleRefresh);
     window.addEventListener('presnt:refresh-academic-terms', handleRefresh);
     return () => {
-      window.removeEventListener('visibilitychange', handleRefresh);
       window.removeEventListener('presnt:refresh-academic-terms', handleRefresh);
     };
   }, [refreshTerms]);
