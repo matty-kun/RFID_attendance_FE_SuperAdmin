@@ -53,21 +53,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    let lastRefreshAt = Date.now();
+    const REFRESH_THROTTLE_MS = 5 * 60 * 1000;
+
     // Proactively refresh access token every 15 minutes while dashboard is open
     const interval = setInterval(() => {
       const storedRefreshToken = localStorage.getItem('super_admin_refresh_token');
       if (storedRefreshToken) {
+        lastRefreshAt = Date.now();
         authService.refreshToken().then((newToken) => {
-          if (newToken) setToken(newToken);
+          if (newToken) setToken((prev) => (prev === newToken ? prev : newToken));
         }).catch(() => {});
       }
     }, 15 * 60 * 1000);
 
     const handleFocus = () => {
+      if (Date.now() - lastRefreshAt < REFRESH_THROTTLE_MS) return;
       const storedRefreshToken = localStorage.getItem('super_admin_refresh_token');
       if (storedRefreshToken) {
+        lastRefreshAt = Date.now();
         authService.refreshToken().then((newToken) => {
-          if (newToken) setToken(newToken);
+          if (newToken) setToken((prev) => (prev === newToken ? prev : newToken));
         }).catch(() => {});
       }
     };

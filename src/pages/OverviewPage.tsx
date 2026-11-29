@@ -220,23 +220,38 @@ export function OverviewPage() {
   }, [closeTrayWithAnim]);
 
   // Reset event filter and show loading whenever academic term changes
+  const prevTermIdRef = useRef<string | undefined>(currentTerm?.id);
+  const currentTermRef = useRef(currentTerm);
+  currentTermRef.current = currentTerm;
+  const termsRef = useRef(terms);
+  termsRef.current = terms;
+
   useEffect(() => {
-    setSelectedScope('auto');
-    setIsEventTrayOpen(false);
-    setIsClosingTray(false);
-    setLoading(true);
+    if (prevTermIdRef.current !== currentTerm?.id) {
+      prevTermIdRef.current = currentTerm?.id;
+      setSelectedScope('auto');
+      setIsEventTrayOpen(false);
+      setIsClosingTray(false);
+      setLoading(true);
+    }
   }, [currentTerm?.id]);
 
+  const currentTermId = currentTerm?.id;
+  const currentTermStartDate = currentTerm?.start_date;
+  const currentTermEndDate = currentTerm?.end_date;
+
   const refresh = useCallback(async () => {
+    const term = currentTermRef.current;
+    const allTerms = termsRef.current;
     setLoading(true);
     try {
       const allEvents = await adminService.getEvents().catch(() => [] as EventRecord[]);
-      const termEvents = (allEvents || []).filter((e) => isEventInTerm(e, currentTerm));
+      const termEvents = (allEvents || []).filter((e) => isEventInTerm(e, term));
       setEventsInTerm(termEvents);
 
       // Determine active / ongoing event in active operations
       let activeRes: any = null;
-      if (isViewingActive || !currentTerm) {
+      if (isViewingActive || !term) {
         activeRes = await adminService.getActiveEvent().catch(() => null);
       }
 
@@ -279,7 +294,7 @@ export function OverviewPage() {
         setData({
           mode: 'event',
           event: targetEvent,
-          term: currentTerm || terms[0],
+          term: term || allTerms[0],
           eventsInTerm: termEvents,
           totalScans: reportRes?.summary?.totalScans ?? 0,
           uniqueStudents: reportRes?.summary?.uniqueStudents ?? reportRes?.summary?.studentsCheckedIn ?? 0,
@@ -287,7 +302,7 @@ export function OverviewPage() {
           checkpoints,
           roster,
         });
-      } else if (isViewingActive || !currentTerm) {
+      } else if (isViewingActive || !term) {
         // Mode 1: Live Today Operations
         const [metrics, roster] = await Promise.all([
           adminService.getMetrics(),
@@ -305,9 +320,9 @@ export function OverviewPage() {
         const [reportRes, roster] = await Promise.all([
           request.get<any>('/reports', {
             params: {
-              termId: currentTerm.id,
-              startDate: currentTerm.start_date ? currentTerm.start_date.substring(0, 10) : undefined,
-              endDate: currentTerm.end_date ? currentTerm.end_date.substring(0, 10) : undefined,
+              termId: term.id,
+              startDate: term.start_date ? term.start_date.substring(0, 10) : undefined,
+              endDate: term.end_date ? term.end_date.substring(0, 10) : undefined,
               limit: 1,
             },
           }),
@@ -325,7 +340,7 @@ export function OverviewPage() {
 
         setData({
           mode: 'historical',
-          term: currentTerm,
+          term,
           events: termEvents,
           totalScans: reportRes?.summary?.totalScans ?? 0,
           trend,
@@ -339,7 +354,7 @@ export function OverviewPage() {
     } finally {
       setLoading(false);
     }
-  }, [isViewingActive, currentTerm, selectedScope, terms]);
+  }, [isViewingActive, currentTermId, currentTermStartDate, currentTermEndDate, selectedScope]);
 
   useEffect(() => {
     void refresh();
