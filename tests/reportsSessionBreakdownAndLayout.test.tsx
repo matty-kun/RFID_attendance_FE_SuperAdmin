@@ -172,7 +172,7 @@ describe('ReportsPage - Session Breakdown and Responsive Layout', () => {
     expect(minW0Grids.length).toBeGreaterThan(0);
   });
 
-  it('header navigation contains mx-auto and xl:absolute and does not use md:absolute to prevent split screen overlap while centering navbar', () => {
+  it('header navigation is centered and search button stays on the far right side across all breakpoints', () => {
     const { container } = render(
       <BrowserRouter>
         <Header />
@@ -182,7 +182,15 @@ describe('ReportsPage - Session Breakdown and Responsive Layout', () => {
     const nav = container.querySelector('nav[aria-label="Main navigation"]');
     expect(nav).toBeTruthy();
     expect(nav?.className).toContain('mx-auto');
-    expect(nav?.className).toContain('xl:absolute');
-    expect(nav?.className).not.toContain('md:absolute');
+
+    const navWrapper = nav?.parentElement;
+    expect(navWrapper?.className).toContain('order-3');
+    expect(navWrapper?.className).toContain('md:order-2');
+    expect(navWrapper?.className).toContain('xl:absolute');
+    expect(navWrapper?.className).not.toContain('md:absolute');
+
+    const searchBtn = container.querySelector('button[aria-label="Open command palette"]');
+    expect(searchBtn?.parentElement?.className).toContain('order-2');
+    expect(searchBtn?.parentElement?.className).toContain('md:order-3');
   });
 });

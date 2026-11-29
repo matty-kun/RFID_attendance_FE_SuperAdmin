@@ -155,7 +155,7 @@ export function Header() {
 
   return (
     <header className="relative z-30 flex min-h-[84px] flex-wrap items-center justify-between gap-2 px-4 py-3 md:flex-nowrap md:pl-7 md:pr-11">
-      <div className="relative z-10 flex items-center gap-2.5 sm:gap-3">
+      <div className="relative z-10 order-1 flex items-center gap-2.5 sm:gap-3">
         <NavLink
           to="/overview"
           aria-label="Presnt Overview"
@@ -174,13 +174,15 @@ export function Header() {
         />
       </div>
 
-      <nav aria-label="Main navigation" className="order-3 mx-auto flex max-w-full gap-1.5 overflow-x-auto rounded-xl bg-[#F2F1F5] p-1.5 md:order-2 shrink-0 xl:absolute xl:left-[calc(50%+32px)] xl:-translate-x-1/2">
-        {navigation.map((item) => (
-          <NavTab key={item.path} name={item.name} path={item.path} icon={item.icon} />
-        ))}
-      </nav>
+      <div className="order-3 flex w-full justify-center md:order-2 md:mx-auto md:w-auto shrink-0 xl:absolute xl:left-[calc(50%+32px)] xl:-translate-x-1/2">
+        <nav aria-label="Main navigation" className="mx-auto flex max-w-full gap-1.5 overflow-x-auto rounded-xl bg-[#F2F1F5] p-1.5">
+          {navigation.map((item) => (
+            <NavTab key={item.path} name={item.name} path={item.path} icon={item.icon} />
+          ))}
+        </nav>
+      </div>
 
-      <div className="z-10 flex items-center gap-2">
+      <div className="z-10 order-2 flex items-center gap-2 md:order-3">
         <button
           ref={paletteTrigger}
           type="button"
