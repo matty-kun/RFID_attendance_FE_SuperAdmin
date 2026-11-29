@@ -160,6 +160,120 @@ describe('ReportsPage - Session Breakdown and Responsive Layout', () => {
     expect(screen.getByText('Event Session')).toBeTruthy();
   });
 
+  it('ADL-01: keeps 13:00 Afternoon and 17:30 Evening sessions distinct so Session Breakdown sums match Summary cards', async () => {
+    const frenchEvent = {
+      id: 'ev-french',
+      name: 'French',
+      start_date: '2026-11-24T00:00:00Z',
+      end_date: '2026-11-27T00:00:00Z',
+    };
+    const frenchSessions = [
+      {
+        id: 'fr-d3-morn',
+        event_id: 'ev-french',
+        date: '2026-11-26',
+        name: 'Day 3 - Morning Session',
+        time_in_start: '07:00:00',
+        time_in_end: '08:30:00',
+        time_out_start: '11:00:00',
+        time_out_end: '12:00:00',
+      },
+      {
+        id: 'fr-d3-aft',
+        event_id: 'ev-french',
+        date: '2026-11-26',
+        name: 'Day 3 - Afternoon Session',
+        time_in_start: '13:00:00',
+        time_in_end: '14:30:00',
+        time_out_start: '16:00:00',
+        time_out_end: '17:00:00',
+      },
+      {
+        id: 'fr-d3-eve',
+        event_id: 'ev-french',
+        date: '2026-11-26',
+        name: 'Day 3 - Evening Session',
+        time_in_start: '17:30:00',
+        time_in_end: '18:30:00',
+        time_out_start: '20:00:00',
+        time_out_end: '21:00:00',
+      },
+    ];
+
+    vi.spyOn(adminService, 'getEvents').mockResolvedValue([frenchEvent] as any);
+    vi.spyOn(adminService, 'getSessions').mockResolvedValue(frenchSessions as any);
+    vi.spyOn(request, 'get').mockResolvedValue({
+      summary: { studentsCheckedIn: 20, uniqueStudents: 20, timeIns: 3, timeOuts: 25, totalScans: 28 },
+      trend: [{ day: '2026-11-26', timeIns: 3, timeOuts: 25 }],
+      sessions: [
+        {
+          sessionId: 'fr-d3-morn',
+          sessionName: 'Day 3 - Morning Session',
+          eventId: 'ev-french',
+          eventName: 'French',
+          date: '2026-11-26',
+          eventStartDate: '2026-11-24',
+          period: 'Morning',
+          timeIns: 0,
+          timeOuts: 18,
+        },
+        {
+          sessionId: 'fr-d3-aft',
+          sessionName: 'Day 3 - Afternoon Session',
+          eventId: 'ev-french',
+          eventName: 'French',
+          date: '2026-11-26',
+          eventStartDate: '2026-11-24',
+          period: 'Afternoon',
+          timeIns: 3,
+          timeOuts: 3,
+        },
+        {
+          sessionId: 'fr-d3-eve',
+          sessionName: 'Day 3 - Evening Session',
+          eventId: 'ev-french',
+          eventName: 'French',
+          date: '2026-11-26',
+          eventStartDate: '2026-11-24',
+          period: 'Evening',
+          timeIns: 0,
+          timeOuts: 4,
+        },
+      ],
+      checkpoints: [],
+      courses: [],
+      rows: [],
+      rowTotal: 25,
+      sessionsOptions: ['Day 3 - Morning Session', 'Day 3 - Afternoon Session', 'Day 3 - Evening Session'],
+      courseOptions: [],
+      locationOptions: [],
+    });
+
+    render(
+      <BrowserRouter>
+        <ReportsPage />
+      </BrowserRouter>
+    );
+
+    const eventDropdownButton = await screen.findByRole('button', { name: /all events/i });
+    fireEvent.click(eventDropdownButton);
+    const frenchOption = await screen.findByRole('option', { name: /french/i });
+    fireEvent.click(frenchOption);
+
+    await waitFor(() => {
+      const aftCell = screen.getByText('Day 3 - Afternoon Session');
+      const eveCell = screen.getByText('Day 3 - Evening Session');
+      expect(aftCell).toBeTruthy();
+      expect(eveCell).toBeTruthy();
+
+      const aftRow = aftCell.closest('tr');
+      const eveRow = eveCell.closest('tr');
+      expect(aftRow?.textContent).toContain('3');
+      expect(eveRow?.textContent).toContain('0');
+      expect(eveRow?.textContent).toContain('4');
+    });
+  });
+
   it('contains min-w-0 on grid and layout cards to avoid blowout and element overlap on split screen', async () => {
     const { container } = render(
       <BrowserRouter>

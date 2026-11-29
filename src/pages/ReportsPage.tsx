@@ -379,6 +379,17 @@ export function ReportsPage() {
   const maxSingleTrend = useMemo(() => Math.max(1, ...trendRows.map(d => Math.max(d.timeIns, d.timeOuts))), [trendRows]);
   const yAxisMax = Math.max(4, Math.ceil(maxSingleTrend * 1.25));
   const yAxisMid = Math.round(yAxisMax / 2);
+  const resolvePeriodFromSession = (name?: string | null, timeInStart?: string | null): 'Morning' | 'Afternoon' | 'Evening' => {
+    const lower = (name || '').toLowerCase();
+    if (lower.includes('morning')) return 'Morning';
+    if (lower.includes('afternoon')) return 'Afternoon';
+    if (lower.includes('evening')) return 'Evening';
+    const t = (timeInStart || '00:00').substring(0, 5);
+    if (t < '12:00') return 'Morning';
+    if (t < '17:00') return 'Afternoon';
+    return 'Evening';
+  };
+
   const sessionBreakdown: ReportSessionItem[] = useMemo(() => {
     if (!snapshot) return [];
 
@@ -386,10 +397,17 @@ export function ReportsPage() {
     if (event !== 'all' && eventSessionsList.length > 0) {
       const ev = termEvents.find((e) => e.id === event);
       const evStartDate = ev?.start_date ? ev.start_date.substring(0, 10) : '';
+      const evEndDate = ev?.end_date ? ev.end_date.substring(0, 10) : evStartDate;
 
-      const filteredSessions = eventSessionsList.filter(
-        (s) => session === 'all' || s.name === session
-      );
+      const filteredSessions = eventSessionsList.filter((s) => {
+        if (session !== 'all' && s.name !== session) return false;
+        const sDate = (s.date || '').substring(0, 10);
+        if (evStartDate && sDate < evStartDate) return false;
+        if (evEndDate && sDate > evEndDate) return false;
+        if (startDate && sDate < startDate) return false;
+        if (endDate && sDate > endDate) return false;
+        return true;
+      });
 
       return [...filteredSessions]
         .sort((a, b) => {
@@ -398,27 +416,21 @@ export function ReportsPage() {
           return (a.time_in_start || '').localeCompare(b.time_in_start || '');
         })
         .map((sess) => {
-          const matchedStat = (snapshot.sessions ?? []).find(
-            (stat: any) =>
-              (stat.sessionId && stat.sessionId === sess.id) ||
-              (stat.sessionName && stat.sessionName === sess.name && stat.date === sess.date) ||
-              (stat.date === sess.date &&
-                ((sess.time_in_start < '12:00' && stat.period === 'Morning') ||
-                  (sess.time_in_start >= '12:00' && sess.time_in_start < '18:00' && stat.period === 'Afternoon') ||
-                  (sess.time_in_start >= '18:00' && stat.period === 'Evening')))
-          );
+          const period = resolvePeriodFromSession(sess.name, sess.time_in_start);
+          const matchedStat = (snapshot.sessions ?? []).find((stat: any) => {
+            if (stat.sessionId && stat.sessionId === sess.id) return true;
+            if (stat.sessionName && stat.sessionName === sess.name && stat.date === sess.date) return true;
+            // Only use date+period fallback if the backend stat has neither sessionId nor sessionName
+            if (!stat.sessionId && !stat.sessionName && stat.date === sess.date && stat.period === period) {
+              return true;
+            }
+            return false;
+          });
 
           let dayNum = 1;
           if (evStartDate && sess.date >= evStartDate) {
             dayNum = Math.max(1, Math.round((Date.parse(sess.date) - Date.parse(evStartDate)) / 86400000) + 1);
           }
-
-          const period =
-            sess.time_in_start < '12:00'
-              ? 'Morning'
-              : sess.time_in_start < '18:00'
-              ? 'Afternoon'
-              : 'Evening';
 
           const displayName = sess.name || `Day ${dayNum} · ${period}`;
 
@@ -445,7 +457,7 @@ export function ReportsPage() {
         timeOuts: row.timeOuts,
       };
     });
-  }, [snapshot, event, eventSessionsList, termEvents, session]);
+  }, [snapshot, event, eventSessionsList, termEvents, session, startDate, endDate]);
   const checkpointList: ReportCheckpointItem[] = snapshot?.checkpoints ?? [];
   const courseList: ReportCourseItem[] = snapshot?.courses ?? [];
   const eventsById = useMemo(() => new Map(events.map(item => [item.id, item.name])), [events]);
