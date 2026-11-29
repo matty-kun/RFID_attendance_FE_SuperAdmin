@@ -8,7 +8,7 @@ import { Button } from '../components/common/Button';
 import { request } from '../services/apiClient';
 import { adminService } from '../services/adminService';
 import { useAcademicTerm } from '../context/AcademicTermContext';
-import type { EventRecord } from '../types';
+import type { AcademicTerm, EventRecord, SessionRecord } from '../types';
 import { formatReportSessionLabel, type ReportSessionItem, type ReportCheckpointItem, type ReportCourseItem, type ReportStudentAttendanceRow } from './auditPreviewRecords';
 import { StudentProfileDrawer } from '../features/students/views/StudentProfileDrawer';
 import type { StudentRecord } from '../features/students/models';
@@ -80,6 +80,18 @@ const initialEnd = manilaDate(new Date());
 const initialStart = manilaDate(new Date(Date.now() - 6 * 86400000));
 const emptySummary = { studentsCheckedIn: 0, timeIns: 0, timeOuts: 0, totalScans: 0 };
 
+const toYmd = (val?: string | null) => (val ? val.substring(0, 10) : '');
+
+const isEventInTerm = (ev: EventRecord, term?: AcademicTerm | null): boolean => {
+  if (!term?.start_date || !term?.end_date) return true;
+  const termStart = toYmd(term.start_date);
+  const termEnd = toYmd(term.end_date);
+  const evStart = toYmd(ev.start_date);
+  const evEnd = toYmd(ev.end_date || ev.start_date);
+  if (!evStart) return false;
+  return !(evStart > termEnd || evEnd < termStart);
+};
+
 export function ReportsPage() {
   const { terms, selectedTerm, activeTerm } = useAcademicTerm();
   const currentTerm = selectedTerm || activeTerm || terms[0];
@@ -91,6 +103,7 @@ export function ReportsPage() {
     currentTerm?.end_date ? currentTerm.end_date.substring(0, 10) : initialEnd
   );
   const [events, setEvents] = useState<EventRecord[]>([]);
+  const [eventSessionsList, setEventSessionsList] = useState<SessionRecord[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [knownSessions, setKnownSessions] = useState<string[]>([]);
   const [knownCourses, setKnownCourses] = useState<string[]>([]);
@@ -117,12 +130,52 @@ export function ReportsPage() {
 
   useEffect(() => { void adminService.getEvents().then(setEvents).catch(() => toast.error('Could not load events.')); }, []);
   useEffect(() => { const timer = window.setTimeout(() => { setQuery(search.trim()); setPage(1); }, 250); return () => window.clearTimeout(timer); }, [search]);
+
+  const termEvents = useMemo(() => {
+    return events.filter((e) => isEventInTerm(e, currentTerm));
+  }, [events, currentTerm]);
+
+  useEffect(() => {
+    if (event !== 'all') {
+      void adminService
+        .getSessions(event)
+        .then((sess) => {
+          setEventSessionsList(sess || []);
+        })
+        .catch(() => {
+          setEventSessionsList([]);
+        });
+    } else {
+      setEventSessionsList([]);
+    }
+  }, [event]);
+
+  // When academic term changes, synchronize date range and reset term-specific filters
   useEffect(() => {
     if (currentTerm?.start_date && currentTerm?.end_date) {
       setStartDate(currentTerm.start_date.substring(0, 10));
       setEndDate(currentTerm.end_date.substring(0, 10));
     }
-  }, [currentTerm]);
+    setEvent('all');
+    setSession('all');
+    setCourse('all');
+    setType('all');
+    setLocation('all');
+    setKnownSessions([]);
+    setKnownCourses([]);
+    setKnownLocations([]);
+    setSelected([]);
+    setPage(1);
+  }, [currentTerm?.id]);
+
+  // If current selected event is not in the filtered term events, reset to all
+  useEffect(() => {
+    if (event !== 'all' && termEvents.length > 0 && !termEvents.some((e) => e.id === event)) {
+      setEvent('all');
+      setSession('all');
+    }
+  }, [event, termEvents]);
+
   useEffect(() => { setPage(1); setSelected([]); }, [startDate, endDate, termId, event, session, course, type, location]);
 
   const filterParams = useMemo(() => {
@@ -133,7 +186,7 @@ export function ReportsPage() {
       startDate: effectiveStart,
       endDate: effectiveEnd,
       limit: pageSize,
-      ...(termId !== 'all' ? { termId } : {}),
+      ...(termId && termId !== 'all' ? { termId } : {}),
       ...(event !== 'all' ? { eventId: event } : {}),
       ...(session !== 'all' ? { session } : {}),
       ...(course !== 'all' ? { course } : {}),
@@ -268,10 +321,17 @@ export function ReportsPage() {
     void loadReportsData(isFilterChanged || !snapshot);
   }, [filterKey, page, snapshot, loadReportsData, prefetchPage]);
 
-  const sessions = knownSessions;
+  const sessions = useMemo(() => {
+    if (event !== 'all') {
+      const dbNames = eventSessionsList.map((s) => s.name).filter(Boolean);
+      return Array.from(new Set([...dbNames, ...knownSessions]));
+    }
+    return knownSessions;
+  }, [event, eventSessionsList, knownSessions]);
+
   const courses = knownCourses;
   const locations = knownLocations;
-  const matchedEvent = useMemo(() => events.find((e) => e.id === event), [events, event]);
+  const matchedEvent = useMemo(() => termEvents.find((e) => e.id === event), [termEvents, event]);
 
   const eventDays = useMemo(() => {
     if (!matchedEvent?.start_date || !matchedEvent?.end_date) return [];
@@ -393,7 +453,7 @@ export function ReportsPage() {
       const termLabel = currentTerm
         ? `A.Y. ${currentTerm.school_year} · ${currentTerm.semester}`
         : 'All Semesters';
-      const eventLabel = event === 'all' ? 'All Events' : (events.find((e) => e.id === event)?.name || event);
+      const eventLabel = event === 'all' ? 'All Events' : (termEvents.find((e) => e.id === event)?.name || event);
       const dayLabel = selectedDayValue === 'all'
         ? 'All Days'
         : (eventDays.find((d) => d.value === selectedDayValue)?.label || selectedDayValue);
@@ -468,7 +528,7 @@ export function ReportsPage() {
               setEvent(value);
               setSession('all');
               if (value !== 'all') {
-                const matched = events.find((e) => e.id === value);
+                const matched = termEvents.find((e) => e.id === value);
                 if (matched?.start_date && matched?.end_date) {
                   setStartDate(matched.start_date.substring(0, 10));
                   setEndDate(matched.end_date.substring(0, 10));
@@ -486,7 +546,7 @@ export function ReportsPage() {
             icon={<CalendarDays className="h-4 w-4 text-[#756883]" />}
             options={[
               { value: 'all', label: 'All Events' },
-              ...events.map((item) => ({ value: item.id, label: item.name })),
+              ...termEvents.map((item) => ({ value: item.id, label: item.name })),
             ]}
           />
 
