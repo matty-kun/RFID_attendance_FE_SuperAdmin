@@ -406,7 +406,6 @@ export const AcademicTermsDrawer: React.FC<AcademicTermsDrawerProps> = ({ isOpen
           onClose();
         }}
         title="Academic Years & Semesters"
-        description="Configure school years and semesters. The active term automatically scopes students, attendance, and reports."
         icon={<GraduationCap className="h-5 w-5 text-[#7026B7]" />}
         maxWidth="xl"
       >
