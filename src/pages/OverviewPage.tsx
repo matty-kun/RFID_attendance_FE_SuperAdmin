@@ -88,13 +88,100 @@ const isEventInTerm = (event: EventRecord, term?: AcademicTerm | null): boolean 
   return eventStart <= termEnd && eventEnd >= termStart;
 };
 
+function OverviewSkeleton() {
+  return (
+    <div data-testid="overview-skeleton" className="space-y-6 pb-8 animate-in fade-in-50 duration-200">
+      {/* Hero Banner Skeleton */}
+      <section className="relative rounded-[28px] bg-[#351567] px-6 py-7 sm:px-9 sm:py-9 overflow-hidden shadow-md">
+        <div className="relative z-10 max-w-[70%] space-y-3">
+          <div className="h-8 sm:h-10 w-48 sm:w-64 rounded-2xl bg-white/20 animate-pulse" />
+          <div className="h-4 w-60 sm:w-80 rounded-xl bg-white/15 animate-pulse" />
+          <div className="h-3 w-36 rounded-lg bg-white/10 animate-pulse" />
+          <div className="pt-2">
+            <div className="h-7 w-28 rounded-full bg-white/15 animate-pulse" />
+          </div>
+        </div>
+        <div className="pointer-events-none absolute -bottom-4 -right-2 sm:-bottom-[22px] sm:-right-2.5 md:-bottom-[26px] md:-right-3 z-20 opacity-30">
+          <img
+            src={hawiPeeking}
+            alt="Hawi mascot"
+            className="h-[195px] sm:h-[235px] md:h-[265px] w-auto object-contain drop-shadow-2xl"
+          />
+        </div>
+      </section>
+
+      {/* 4 Metric KPI Cards Skeleton */}
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="rounded-3xl border border-[#E5E0EB] bg-white p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="h-3.5 w-20 rounded-md bg-[#FAF8FC] animate-pulse" />
+              <div className="h-8 w-8 rounded-xl bg-[#FAF8FC] animate-pulse" />
+            </div>
+            <div className="h-8 w-16 rounded-lg bg-purple-100/70 animate-pulse" />
+            <div className="h-3 w-32 rounded-md bg-slate-100 animate-pulse" />
+          </div>
+        ))}
+      </section>
+
+      {/* Main Charts Row Skeleton */}
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Attendance Volume Chart Skeleton */}
+        <div className="rounded-3xl border border-[#E5E0EB] bg-white p-6 shadow-xs lg:col-span-2 flex flex-col justify-between h-[360px]">
+          <div className="flex items-center justify-between">
+            <div className="space-y-1.5">
+              <div className="h-5 w-44 rounded-md bg-purple-50 animate-pulse" />
+              <div className="h-3 w-56 rounded-md bg-slate-100 animate-pulse" />
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="h-4 w-16 rounded-md bg-emerald-50 animate-pulse" />
+              <div className="h-4 w-16 rounded-md bg-rose-50 animate-pulse" />
+            </div>
+          </div>
+          <div className="flex items-end justify-between gap-3 h-48 pt-6 pb-4 px-2">
+            {[40, 75, 55, 90, 30, 65, 80].map((h, idx) => (
+              <div key={idx} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
+                <div
+                  style={{ height: `${h}%` }}
+                  className="w-full max-w-[42px] rounded-t-xl bg-purple-100/60 animate-pulse"
+                />
+                <div className="h-2.5 w-7 rounded-sm bg-slate-100 animate-pulse" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Checkpoint Activity Skeleton */}
+        <div className="rounded-3xl border border-[#E5E0EB] bg-white p-6 shadow-xs flex flex-col justify-between h-[360px]">
+          <div className="space-y-1.5">
+            <div className="h-5 w-36 rounded-md bg-purple-50 animate-pulse" />
+            <div className="h-3 w-48 rounded-md bg-slate-100 animate-pulse" />
+          </div>
+          <div className="space-y-3 py-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex items-center justify-between p-2.5 rounded-2xl bg-[#FAF8FC]">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-7 w-7 rounded-xl bg-purple-100/80 animate-pulse" />
+                  <div className="h-3.5 w-28 rounded-md bg-slate-200 animate-pulse" />
+                </div>
+                <div className="h-4 w-12 rounded-full bg-slate-100 animate-pulse" />
+              </div>
+            ))}
+          </div>
+          <div className="h-3 w-20 rounded-md bg-purple-50 animate-pulse self-end" />
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function OverviewPage() {
   const { terms, selectedTerm, setSelectedTerm, activeTerm } = useAcademicTerm();
   const currentTerm = selectedTerm || activeTerm || terms[0];
   const isViewingActive = Boolean(activeTerm && currentTerm ? currentTerm.id === activeTerm.id : true);
 
   const [data, setData] = useState<OverviewData | null>(null);
-  const [, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [hoveredDay, setHoveredDay] = useState<number | null>(null);
   const [selectedScope, setSelectedScope] = useState<string>('auto');
   const [isEventTrayOpen, setIsEventTrayOpen] = useState(false);
@@ -132,11 +219,12 @@ export function OverviewPage() {
     });
   }, [closeTrayWithAnim]);
 
-  // Reset event filter whenever academic term changes
+  // Reset event filter and show loading whenever academic term changes
   useEffect(() => {
     setSelectedScope('auto');
     setIsEventTrayOpen(false);
     setIsClosingTray(false);
+    setLoading(true);
   }, [currentTerm?.id]);
 
   const refresh = useCallback(async () => {
@@ -285,6 +373,10 @@ export function OverviewPage() {
   const today = !isCustomScope ? days.at(-1) : undefined;
   const cardRate = data?.roster.active ? Math.round((data.roster.with_cards / data.roster.active) * 100) : 0;
   const hasAttendance = days.some((day) => day.timeIns + day.timeOuts > 0);
+
+  if (loading || !data) {
+    return <OverviewSkeleton />;
+  }
 
   return (
     <div className="space-y-6 pb-8">
