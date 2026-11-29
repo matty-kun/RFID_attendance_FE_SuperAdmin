@@ -52,12 +52,12 @@ export const adminService = {
     request.get<SessionRecord[]>(
       `/events/${encodeURIComponent(eventId)}/sessions`
     ),
-  createSession: (eventId: string, payload: Partial<SessionRecord>) =>
+  createSession: (eventId: string, payload: Partial<SessionRecord> & { skip_notification?: boolean }) =>
     request.post<SessionRecord>(
       `/events/${encodeURIComponent(eventId)}/sessions`,
       payload
     ),
-  updateSession: (sessionId: string, payload: Partial<SessionRecord>) =>
+  updateSession: (sessionId: string, payload: Partial<SessionRecord> & { skip_notification?: boolean }) =>
     request.patch<SessionRecord>(`/sessions/${encodeURIComponent(sessionId)}`, payload),
   deleteSession: (sessionId: string) =>
     request.delete<{ message: string }>(`/sessions/${encodeURIComponent(sessionId)}`),

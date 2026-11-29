@@ -720,6 +720,7 @@ export function AttendancePage() {
           await adminService.saveSessionLocations(created.id, {
             time_in_location_ids: locIds,
             time_out_location_ids: locIds,
+            skip_notification: true,
           });
         }
       }
