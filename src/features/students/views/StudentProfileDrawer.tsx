@@ -452,70 +452,94 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
     let cancelled = false;
     setScans([]);
     setRawScans([]);
+    setEventSessions([]);
     setLoadingScans(true);
     setScanError(false);
-    void request.get<{ scans: RecordedScan[] }>(`/students/${currentStudent.id}/scans`)
-      .then(result => {
+
+    void (async () => {
+      try {
+        const result = await request.get<{ scans: RecordedScan[] }>(
+          `/students/${currentStudent.id}/scans`
+        );
+        if (cancelled) return;
+        const list = result.scans || [];
+
+        const eventIdSet = new Set<string>(
+          list
+            .map((s) => s.session?.event_id)
+            .filter((id): id is string => Boolean(id))
+        );
+        if (initialEventId && initialEventId !== 'all') {
+          eventIdSet.add(initialEventId);
+        }
+        if (selectedEventId && selectedEventId !== 'all') {
+          eventIdSet.add(selectedEventId);
+        }
+
+        const eventIds = Array.from(eventIdSet);
+        const uniqueSessionsMap = new Map<string, SessionRecord>();
+
+        if (eventIds.length > 0) {
+          const sessionResults = await Promise.all(
+            eventIds.map((id) =>
+              Promise.resolve(adminService.getSessions(id)).catch(() => [] as SessionRecord[])
+            )
+          );
+          for (const sess of sessionResults.flat()) {
+            if (sess?.id && !uniqueSessionsMap.has(sess.id)) {
+              uniqueSessionsMap.set(sess.id, sess);
+            }
+          }
+        }
+
         if (!cancelled) {
-          const list = result.scans || [];
+          setEventSessions(Array.from(uniqueSessionsMap.values()));
           setRawScans(list);
           setScans(list.map(toStudentScan));
         }
-      })
-      .catch(() => { if (!cancelled) { setScanError(true); toast.error('Could not load student scan history.'); } })
-      .finally(() => { if (!cancelled) setLoadingScans(false); });
-    return () => { cancelled = true; };
+      } catch {
+        if (!cancelled) {
+          setScanError(true);
+          toast.error('Could not load student scan history.');
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingScans(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, currentStudent?.id]);
 
+  // If the user switches selectedEventId to an event not yet in eventSessions, fetch and merge its sessions
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !selectedEventId || selectedEventId === 'all' || loadingScans) return;
+    const alreadyHasEvent = eventSessions.some((s) => s.event_id === selectedEventId);
+    if (alreadyHasEvent) return;
+
     let isMounted = true;
-
-    if (selectedEventId && selectedEventId !== 'all') {
-      adminService.getSessions(selectedEventId)
-        .then((sessions) => {
-          if (isMounted) setEventSessions(sessions || []);
-        })
-        .catch(() => {
-          if (isMounted) setEventSessions([]);
-        });
-    } else {
-      // Fetch all sessions across events that appear in this student's attendance records
-      const eventIds = Array.from(
-        new Set(
-          rawScans
-            .map((s) => s.session?.event_id)
-            .filter((id): id is string => Boolean(id))
-        )
-      );
-
-      if (eventIds.length === 0) {
-        setEventSessions([]);
-        return;
-      }
-
-      Promise.all(eventIds.map((id) => adminService.getSessions(id).catch(() => [])))
-        .then((results) => {
-          if (isMounted) {
-            const combined = results.flat();
-            const uniqueMap = new Map<string, SessionRecord>();
-            for (const sess of combined) {
-              if (sess?.id && !uniqueMap.has(sess.id)) {
-                uniqueMap.set(sess.id, sess);
-              }
+    Promise.resolve(adminService.getSessions(selectedEventId))
+      .then((sessions) => {
+        if (!isMounted || !sessions?.length) return;
+        setEventSessions((prev) => {
+          const map = new Map(prev.map((s) => [s.id, s]));
+          for (const sess of sessions) {
+            if (sess?.id && !map.has(sess.id)) {
+              map.set(sess.id, sess);
             }
-            setEventSessions(Array.from(uniqueMap.values()));
           }
-        })
-        .catch(() => {
-          if (isMounted) setEventSessions([]);
+          return Array.from(map.values());
         });
-    }
+      })
+      .catch(() => {});
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen, selectedEventId, rawScans]);
+  }, [isOpen, selectedEventId, loadingScans, eventSessions]);
 
   const attendanceMetrics = useMemo(() => {
     const targetSessions =
@@ -1366,8 +1390,14 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
               <div className="rounded-2xl border border-[#E5E0EB] bg-white p-3 shadow-2xs">
                 <p className="text-[10px] font-bold text-[#A59AAB] uppercase">Attendance Ratio</p>
                 <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-xl font-black text-[#24133F]">{attendanceMetrics.attended}</span>
-                  <span className="text-xs font-bold text-[#A59AAB]">/ {attendanceMetrics.total}</span>
+                  {loadingScans ? (
+                    <span className="text-xl font-black text-slate-300 animate-pulse">—</span>
+                  ) : (
+                    <>
+                      <span className="text-xl font-black text-[#24133F]">{attendanceMetrics.attended}</span>
+                      <span className="text-xs font-bold text-[#A59AAB]">/ {attendanceMetrics.total}</span>
+                    </>
+                  )}
                 </div>
                 <p className="mt-0.5 text-[10px] font-medium text-[#756883]">Sessions attended</p>
               </div>
@@ -1376,28 +1406,34 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
               <div className="rounded-2xl border border-[#E5E0EB] bg-white p-3 shadow-2xs">
                 <p className="text-[10px] font-bold text-[#A59AAB] uppercase">Compliance Rate</p>
                 <div className="mt-1 flex items-baseline gap-1">
-                  <span
-                    className={`text-xl font-black ${
-                      attendanceMetrics.rate >= 75
-                        ? 'text-emerald-700'
-                        : attendanceMetrics.rate >= 50
-                        ? 'text-amber-600'
-                        : 'text-rose-600'
-                    }`}
-                  >
-                    {attendanceMetrics.rate}%
-                  </span>
+                  {loadingScans ? (
+                    <span className="text-xl font-black text-slate-300 animate-pulse">—</span>
+                  ) : (
+                    <span
+                      className={`text-xl font-black ${
+                        attendanceMetrics.rate >= 75
+                          ? 'text-emerald-700'
+                          : attendanceMetrics.rate >= 50
+                          ? 'text-amber-600'
+                          : 'text-rose-600'
+                      }`}
+                    >
+                      {attendanceMetrics.rate}%
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${
-                      attendanceMetrics.rate >= 75
+                      loadingScans
+                        ? 'bg-slate-200 animate-pulse'
+                        : attendanceMetrics.rate >= 75
                         ? 'bg-emerald-500'
                         : attendanceMetrics.rate >= 50
                         ? 'bg-amber-500'
                         : 'bg-rose-500'
                     }`}
-                    style={{ width: `${Math.min(100, attendanceMetrics.rate)}%` }}
+                    style={{ width: loadingScans ? '35%' : `${Math.min(100, attendanceMetrics.rate)}%` }}
                   />
                 </div>
               </div>
@@ -1406,7 +1442,11 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
               <div className="rounded-2xl border border-[#E5E0EB] bg-white p-3 shadow-2xs">
                 <p className="text-[10px] font-bold text-[#A59AAB] uppercase">Completed</p>
                 <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-xl font-black text-emerald-700">{attendanceMetrics.completed}</span>
+                  {loadingScans ? (
+                    <span className="text-xl font-black text-slate-300 animate-pulse">—</span>
+                  ) : (
+                    <span className="text-xl font-black text-emerald-700">{attendanceMetrics.completed}</span>
+                  )}
                 </div>
                 <p className="mt-0.5 text-[10px] font-medium text-[#756883]">Both In &amp; Out</p>
               </div>
@@ -1415,16 +1455,24 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
               <div className="rounded-2xl border border-[#E5E0EB] bg-white p-3 shadow-2xs">
                 <p className="text-[10px] font-bold text-[#A59AAB] uppercase">Missed Sessions</p>
                 <div className="mt-1 flex items-baseline gap-1">
-                  <span
-                    className={`text-xl font-black ${
-                      attendanceMetrics.missed > 0 ? 'text-rose-600' : 'text-slate-400'
-                    }`}
-                  >
-                    {attendanceMetrics.missed}
-                  </span>
+                  {loadingScans ? (
+                    <span className="text-xl font-black text-slate-300 animate-pulse">—</span>
+                  ) : (
+                    <span
+                      className={`text-xl font-black ${
+                        attendanceMetrics.missed > 0 ? 'text-rose-600' : 'text-slate-400'
+                      }`}
+                    >
+                      {attendanceMetrics.missed}
+                    </span>
+                  )}
                 </div>
                 <p className="mt-0.5 text-[10px] font-medium text-[#756883]">
-                  {attendanceMetrics.missed === 0 ? 'Zero absences' : 'Absent / unrecorded'}
+                  {loadingScans
+                    ? 'Calculating…'
+                    : attendanceMetrics.missed === 0
+                    ? 'Zero absences'
+                    : 'Absent / unrecorded'}
                 </p>
               </div>
             </div>
