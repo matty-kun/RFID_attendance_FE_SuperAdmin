@@ -172,7 +172,7 @@ describe('ReportsPage - Session Breakdown and Responsive Layout', () => {
     expect(minW0Grids.length).toBeGreaterThan(0);
   });
 
-  it('header navigation contains xl:absolute and does not use md:absolute to prevent split screen overlap', () => {
+  it('header navigation contains mx-auto and xl:absolute and does not use md:absolute to prevent split screen overlap while centering navbar', () => {
     const { container } = render(
       <BrowserRouter>
         <Header />
@@ -181,6 +181,7 @@ describe('ReportsPage - Session Breakdown and Responsive Layout', () => {
 
     const nav = container.querySelector('nav[aria-label="Main navigation"]');
     expect(nav).toBeTruthy();
+    expect(nav?.className).toContain('mx-auto');
     expect(nav?.className).toContain('xl:absolute');
     expect(nav?.className).not.toContain('md:absolute');
   });
