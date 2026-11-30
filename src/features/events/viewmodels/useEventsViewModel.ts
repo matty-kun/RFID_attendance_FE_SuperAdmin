@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { EventRecord, CreateEventPayload } from '../models';
 import { eventService } from '../services';
 import { adminService } from '../../../services/adminService';
@@ -45,7 +45,12 @@ export const useEventsViewModel = (): UseEventsViewModelReturn => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
+  const lastAutoPromotedEventIdRef = useRef<string | null>(null);
+
   const setActiveEventId = (id: string) => {
+    if (id === activeEventId) {
+      return;
+    }
     const target = events.find((e) => e.id === id);
     if (target && getEventStatus(target.start_date, target.end_date) === 'completed') {
       toast.error('Cannot set completed event as active');
@@ -73,15 +78,24 @@ export const useEventsViewModel = (): UseEventsViewModelReturn => {
       ]);
       setEvents(data);
 
-      let serverActiveId = activeRes?.active_event_id;
+      const serverActiveId = activeRes?.active_event_id ?? null;
       const ongoingEvent = data.find((e) => getEventStatus(e.start_date, e.end_date) === 'ongoing');
+      const promoteOngoingEvent = (eventId: string) => {
+        setActiveEventIdState(eventId);
+        localStorage.setItem('presnt_active_event_id', eventId);
+        if (serverActiveId !== eventId && lastAutoPromotedEventIdRef.current !== eventId) {
+          lastAutoPromotedEventIdRef.current = eventId;
+          adminService.setActiveEvent(eventId).catch(() => {
+            if (lastAutoPromotedEventIdRef.current === eventId) {
+              lastAutoPromotedEventIdRef.current = null;
+            }
+          });
+        }
+      };
 
-      if (!serverActiveId || activeRes?.active_event_id === null) {
+      if (!serverActiveId) {
         if (ongoingEvent) {
-          serverActiveId = ongoingEvent.id;
-          setActiveEventIdState(ongoingEvent.id);
-          localStorage.setItem('presnt_active_event_id', ongoingEvent.id);
-          adminService.setActiveEvent(ongoingEvent.id).catch(() => {});
+          promoteOngoingEvent(ongoingEvent.id);
         } else {
           setActiveEventIdState(null);
           localStorage.removeItem('presnt_active_event_id');
@@ -90,30 +104,21 @@ export const useEventsViewModel = (): UseEventsViewModelReturn => {
         const ev = data.find((e) => e.id === serverActiveId);
         if (ev && getEventStatus(ev.start_date, ev.end_date) === 'completed') {
           if (ongoingEvent) {
-            serverActiveId = ongoingEvent.id;
-            setActiveEventIdState(ongoingEvent.id);
-            localStorage.setItem('presnt_active_event_id', ongoingEvent.id);
-            adminService.setActiveEvent(ongoingEvent.id).catch(() => {});
+            promoteOngoingEvent(ongoingEvent.id);
           } else {
             setActiveEventIdState(null);
             localStorage.removeItem('presnt_active_event_id');
           }
         } else if (ev) {
           if (getEventStatus(ev.start_date, ev.end_date) !== 'ongoing' && ongoingEvent) {
-            serverActiveId = ongoingEvent.id;
-            setActiveEventIdState(ongoingEvent.id);
-            localStorage.setItem('presnt_active_event_id', ongoingEvent.id);
-            adminService.setActiveEvent(ongoingEvent.id).catch(() => {});
+            promoteOngoingEvent(ongoingEvent.id);
           } else {
             setActiveEventIdState(serverActiveId);
             localStorage.setItem('presnt_active_event_id', serverActiveId);
           }
         } else {
           if (ongoingEvent) {
-            serverActiveId = ongoingEvent.id;
-            setActiveEventIdState(ongoingEvent.id);
-            localStorage.setItem('presnt_active_event_id', ongoingEvent.id);
-            adminService.setActiveEvent(ongoingEvent.id).catch(() => {});
+            promoteOngoingEvent(ongoingEvent.id);
           } else {
             setActiveEventIdState(null);
             localStorage.removeItem('presnt_active_event_id');

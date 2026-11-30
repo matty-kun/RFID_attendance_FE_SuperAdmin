@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Activity,
@@ -289,6 +289,8 @@ export function AttendancePage() {
     });
   }, []);
 
+  const lastAutoPromotedEventIdRef = useRef<string | null>(null);
+
   const loadSchedule = useCallback(
     async (preferredEventId?: string) => {
       setLoading(true);
@@ -313,7 +315,17 @@ export function AttendancePage() {
           const currentEv = allEvents.find((e) => e.id === activeId);
           if (!currentEv || getEventStatus(currentEv.start_date, currentEv.end_date) !== 'ongoing') {
             activeId = ongoingEvent.id;
-            adminService.setActiveEvent(ongoingEvent.id).catch(() => {});
+            if (
+              activeRes?.active_event_id !== ongoingEvent.id &&
+              lastAutoPromotedEventIdRef.current !== ongoingEvent.id
+            ) {
+              lastAutoPromotedEventIdRef.current = ongoingEvent.id;
+              adminService.setActiveEvent(ongoingEvent.id).catch(() => {
+                if (lastAutoPromotedEventIdRef.current === ongoingEvent.id) {
+                  lastAutoPromotedEventIdRef.current = null;
+                }
+              });
+            }
           }
         }
 
@@ -363,6 +375,9 @@ export function AttendancePage() {
 
   const handleSetActiveEvent = async (e: React.MouseEvent, eventId: string, eventName: string) => {
     e.stopPropagation();
+    if (eventId === serverActiveId) {
+      return;
+    }
     const ev = events.find((item) => item.id === eventId);
     if (ev && getEventStatus(ev.start_date, ev.end_date) === 'completed') {
       showFeedback(`Cannot set completed event "${eventName}" as active.`, 'warning');
