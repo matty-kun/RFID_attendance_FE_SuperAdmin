@@ -11,9 +11,11 @@ import {
   Calendar,
   Pencil,
   Eye,
+  Trash2,
 } from 'lucide-react';
 import { Drawer } from '../common/Drawer';
 import { Modal } from '../common/Modal';
+import { DeleteConfirmationModal } from '../common/DeleteConfirmationModal';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
 import { Checkbox } from '../common/Checkbox';
@@ -55,6 +57,7 @@ export const AcademicTermsDrawer: React.FC<AcademicTermsDrawerProps> = ({ isOpen
     activateTerm,
     createTerm,
     updateTerm,
+    deleteTerm,
     refreshTerms,
     isLoading,
   } = useAcademicTerm();
@@ -130,6 +133,40 @@ export const AcademicTermsDrawer: React.FC<AcademicTermsDrawerProps> = ({ isOpen
   const [setActiveNow, setSetActiveNow] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { type: 'semester'; term: AcademicTerm }
+    | { type: 'year'; school_year: string; terms: AcademicTerm[] }
+    | null
+  >(null);
+  const [isDeletingTerm, setIsDeletingTerm] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !deleteTerm) return;
+    setIsDeletingTerm(true);
+    try {
+      if (deleteTarget.type === 'semester') {
+        const ok = await deleteTerm(deleteTarget.term.id);
+        if (ok) {
+          setDeleteTarget(null);
+        }
+      } else {
+        let allDeleted = true;
+        for (const t of deleteTarget.terms) {
+          const ok = await deleteTerm(t.id, { silentToast: true });
+          if (!ok) {
+            allDeleted = false;
+            break;
+          }
+        }
+        if (allDeleted) {
+          toast.success(`Academic Year A.Y. ${deleteTarget.school_year} deleted.`);
+          setDeleteTarget(null);
+        }
+      }
+    } finally {
+      setIsDeletingTerm(false);
+    }
+  };
 
   // Custom Calendar Picker State
   const [calMonth, setCalMonth] = useState<number>(() => new Date().getMonth());
@@ -515,6 +552,24 @@ export const AcademicTermsDrawer: React.FC<AcademicTermsDrawerProps> = ({ isOpen
                           <span>Add {group.missingSemesters[0]}</span>
                         </button>
                       )}
+                      {!group.hasActive && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteTarget({
+                              type: 'year',
+                              school_year: group.school_year,
+                              terms: group.terms,
+                            });
+                          }}
+                          title={`Delete A.Y. ${group.school_year}`}
+                          aria-label={`Delete Academic Year ${group.school_year}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-[#756883] hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-all cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <div
                         className={cn(
                           'flex h-7 w-7 items-center justify-center rounded-lg text-[#756883] transition-transform duration-300 ease-in-out',
@@ -644,6 +699,22 @@ export const AcademicTermsDrawer: React.FC<AcademicTermsDrawerProps> = ({ isOpen
                                     className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E5E0EB] bg-white text-[#756883] hover:text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50 transition-all shadow-2xs active:scale-95 cursor-pointer"
                                   >
                                     <Check className="h-4 w-4" />
+                                  </button>
+                                )}
+
+                                {/* Delete Semester Action (hidden if currently active term) */}
+                                {!isActive && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setDeleteTarget({ type: 'semester', term });
+                                    }}
+                                    title={`Delete ${term.semester}`}
+                                    aria-label={`Delete ${term.semester}`}
+                                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E5E0EB] bg-white text-[#756883] hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 )}
                               </div>
@@ -1041,6 +1112,39 @@ export const AcademicTermsDrawer: React.FC<AcademicTermsDrawerProps> = ({ isOpen
           </div>
         </form>
       </Modal>
+
+      <DeleteConfirmationModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => {
+          if (!isDeletingTerm) setDeleteTarget(null);
+        }}
+        onConfirm={() => {
+          void handleConfirmDelete();
+        }}
+        isDeleting={isDeletingTerm}
+        title={
+          deleteTarget?.type === 'year'
+            ? 'Delete Academic Year?'
+            : 'Delete Semester?'
+        }
+        itemName={
+          deleteTarget?.type === 'year'
+            ? `A.Y. ${deleteTarget.school_year}`
+            : deleteTarget?.type === 'semester'
+            ? `A.Y. ${deleteTarget.term.school_year} · ${deleteTarget.term.semester}`
+            : undefined
+        }
+        description={
+          deleteTarget?.type === 'year'
+            ? 'This will remove this academic year and its configured semesters if no events have been recorded in them.'
+            : 'This semester will be permanently removed if no events have been recorded in it.'
+        }
+        confirmLabel={
+          deleteTarget?.type === 'year'
+            ? 'Delete Academic Year'
+            : 'Delete Semester'
+        }
+      />
     </>
   );
 };
