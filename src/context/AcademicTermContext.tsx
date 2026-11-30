@@ -17,6 +17,7 @@ interface AcademicTermContextType {
   activateTerm: (termId: string) => Promise<AcademicTerm | null>;
   createTerm: (payload: CreateAcademicTermPayload) => Promise<AcademicTerm | null>;
   updateTerm: (id: string, payload: UpdateAcademicTermPayload) => Promise<AcademicTerm | null>;
+  deleteTerm?: (id: string, options?: { silentToast?: boolean }) => Promise<boolean>;
   refreshTerms: () => Promise<void>;
 }
 
@@ -144,6 +145,29 @@ export const AcademicTermProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   }, [refreshTerms]);
 
+  const deleteTerm = useCallback(async (id: string, options?: { silentToast?: boolean }): Promise<boolean> => {
+    try {
+      const res = await academicTermService.deleteTerm(id);
+      if (selectedTerm?.id === id) {
+        setSelectedTerm(activeTerm || null);
+      }
+      await refreshTerms();
+      if (!options?.silentToast) {
+        const deleted = res?.deleted;
+        toast.success(
+          deleted
+            ? `Academic term A.Y. ${deleted.school_year} · ${deleted.semester} deleted.`
+            : 'Academic term deleted.'
+        );
+      }
+      return true;
+    } catch (err: any) {
+      const msg = err?.response?.data?.error?.message || err?.message || 'Failed to delete academic term.';
+      toast.error(msg);
+      return false;
+    }
+  }, [refreshTerms, selectedTerm?.id, activeTerm, setSelectedTerm]);
+
   const contextValue = useMemo(() => ({
     activeTerm,
     selectedTerm,
@@ -154,8 +178,9 @@ export const AcademicTermProvider: React.FC<{ children: React.ReactNode }> = ({ 
     activateTerm,
     createTerm,
     updateTerm,
+    deleteTerm,
     refreshTerms,
-  }), [activeTerm, selectedTerm, terms, isLoading, error, setSelectedTerm, activateTerm, createTerm, updateTerm, refreshTerms]);
+  }), [activeTerm, selectedTerm, terms, isLoading, error, setSelectedTerm, activateTerm, createTerm, updateTerm, deleteTerm, refreshTerms]);
 
   return (
     <AcademicTermContext.Provider value={contextValue}>
@@ -174,6 +199,7 @@ const defaultContextValue: AcademicTermContextType = {
   activateTerm: async () => null,
   createTerm: async () => null,
   updateTerm: async () => null,
+  deleteTerm: async () => false,
   refreshTerms: async () => {},
 };
 
