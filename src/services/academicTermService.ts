@@ -35,7 +35,10 @@ export const academicTermService = {
     
   activateTerm: (id: string) =>
     request.put<AcademicTerm>(`/academic-terms/${encodeURIComponent(id)}/activate`),
-    
+
+  deleteTerm: (id: string) =>
+    request.delete<{ deleted: AcademicTerm }>(`/academic-terms/${encodeURIComponent(id)}`),
+
   bulkSyncStudents: (termId: string, students: SmartBulkSyncItem[]) =>
     request.post<SmartBulkSyncSummary>('/academic-terms/bulk-sync', {
       term_id: termId,
