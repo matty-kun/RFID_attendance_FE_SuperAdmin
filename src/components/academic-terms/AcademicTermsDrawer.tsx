@@ -20,8 +20,9 @@ import { Button } from '../common/Button';
 import { Input } from '../common/Input';
 import { Checkbox } from '../common/Checkbox';
 import { useAcademicTerm } from '../../context/AcademicTermContext';
+import { adminService } from '../../services/adminService';
 import { toast } from '../../context';
-import type { SemesterType, AcademicTerm } from '../../types';
+import type { SemesterType, AcademicTerm, EventRecord } from '../../types';
 import { cn } from '../../utils/cn';
 
 export interface AcademicTermsDrawerProps {
@@ -63,13 +64,35 @@ export const AcademicTermsDrawer: React.FC<AcademicTermsDrawerProps> = ({ isOpen
   } = useAcademicTerm();
 
   const currentViewingTerm = selectedTerm || activeTerm;
+  const [eventsList, setEventsList] = useState<EventRecord[]>([]);
 
-  // Always re-fetch terms from backend whenever drawer is opened
+  // Always re-fetch terms and events from backend whenever drawer is opened
   useEffect(() => {
     if (isOpen) {
       void refreshTerms();
+      void adminService
+        .getEvents()
+        .then((ev) => setEventsList(Array.isArray(ev) ? ev : []))
+        .catch(() => setEventsList([]));
     }
   }, [isOpen, refreshTerms]);
+
+  const eventsCountByTermId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const term of terms) {
+      const termStart = (term.start_date || '').substring(0, 10);
+      const termEnd = (term.end_date || '').substring(0, 10);
+      const count = eventsList.filter((ev: any) => {
+        if (ev.term_id && ev.term_id === term.id) return true;
+        const evStart = (ev.start_date || '').substring(0, 10);
+        const evEnd = (ev.end_date || ev.start_date || '').substring(0, 10);
+        if (!evStart || !termStart || !termEnd) return false;
+        return !(evStart > termEnd || evEnd < termStart);
+      }).length;
+      map.set(term.id, count);
+    }
+    return map;
+  }, [terms, eventsList]);
 
   // Group terms by school year
   const yearGroups: YearGroup[] = useMemo(() => {
@@ -552,24 +575,44 @@ export const AcademicTermsDrawer: React.FC<AcademicTermsDrawerProps> = ({ isOpen
                           <span>Add {group.missingSemesters[0]}</span>
                         </button>
                       )}
-                      {!group.hasActive && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteTarget({
-                              type: 'year',
-                              school_year: group.school_year,
-                              terms: group.terms,
-                            });
-                          }}
-                          title={`Delete A.Y. ${group.school_year}`}
-                          aria-label={`Delete Academic Year ${group.school_year}`}
-                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-[#756883] hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-all cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+                      {(() => {
+                        const yearEventCount = group.terms.reduce(
+                          (sum, t) => sum + (eventsCountByTermId.get(t.id) || 0),
+                          0
+                        );
+                        const canDeleteYear = !group.hasActive && yearEventCount === 0;
+                        const deleteYearTitle = group.hasActive
+                          ? 'Cannot delete academic year containing the active term'
+                          : yearEventCount > 0
+                          ? `Cannot delete academic year with ${yearEventCount} recorded ${yearEventCount === 1 ? 'event' : 'events'}`
+                          : `Delete A.Y. ${group.school_year}`;
+
+                        return (
+                          <button
+                            type="button"
+                            disabled={!canDeleteYear}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!canDeleteYear) return;
+                              setDeleteTarget({
+                                type: 'year',
+                                school_year: group.school_year,
+                                terms: group.terms,
+                              });
+                            }}
+                            title={deleteYearTitle}
+                            aria-label={`Delete Academic Year ${group.school_year}`}
+                            className={cn(
+                              'flex h-7 w-7 items-center justify-center rounded-lg border transition-all',
+                              canDeleteYear
+                                ? 'border-transparent text-[#756883] hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 cursor-pointer'
+                                : 'border-transparent text-slate-300 opacity-50 cursor-not-allowed'
+                            )}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        );
+                      })()}
                       <div
                         className={cn(
                           'flex h-7 w-7 items-center justify-center rounded-lg text-[#756883] transition-transform duration-300 ease-in-out',
@@ -702,21 +745,38 @@ export const AcademicTermsDrawer: React.FC<AcademicTermsDrawerProps> = ({ isOpen
                                   </button>
                                 )}
 
-                                {/* Delete Semester Action (hidden if currently active term) */}
-                                {!isActive && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setDeleteTarget({ type: 'semester', term });
-                                    }}
-                                    title={`Delete ${term.semester}`}
-                                    aria-label={`Delete ${term.semester}`}
-                                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E5E0EB] bg-white text-[#756883] hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 transition-all shadow-2xs active:scale-95 cursor-pointer"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                )}
+                                {/* Delete Semester Action (disabled if active term or has recorded events) */}
+                                {(() => {
+                                  const termEventCount = eventsCountByTermId.get(term.id) || 0;
+                                  const canDeleteTerm = !isActive && termEventCount === 0;
+                                  const deleteTitle = isActive
+                                    ? 'Cannot delete the active term'
+                                    : termEventCount > 0
+                                    ? `Cannot delete semester with ${termEventCount} recorded ${termEventCount === 1 ? 'event' : 'events'}`
+                                    : `Delete ${term.semester}`;
+
+                                  return (
+                                    <button
+                                      type="button"
+                                      disabled={!canDeleteTerm}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (!canDeleteTerm) return;
+                                        setDeleteTarget({ type: 'semester', term });
+                                      }}
+                                      title={deleteTitle}
+                                      aria-label={`Delete ${term.semester}`}
+                                      className={cn(
+                                        'flex h-8 w-8 items-center justify-center rounded-xl border transition-all shadow-2xs',
+                                        canDeleteTerm
+                                          ? 'border-[#E5E0EB] bg-white text-[#756883] hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 active:scale-95 cursor-pointer'
+                                          : 'border-[#E5E0EB] bg-slate-50 text-slate-300 opacity-50 cursor-not-allowed'
+                                      )}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  );
+                                })()}
                               </div>
                             </div>
                           );
