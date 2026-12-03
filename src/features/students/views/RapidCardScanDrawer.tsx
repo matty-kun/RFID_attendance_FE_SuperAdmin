@@ -115,7 +115,11 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
       if (target && target.tagName === 'TEXTAREA') return;
 
       if (document.activeElement !== inputRef.current) {
-        if (e.key.length === 1 || e.key === 'Enter') {
+        if (e.key.length === 1) {
+          e.preventDefault();
+          inputRef.current?.focus();
+          setInputValue((prev) => prev + e.key);
+        } else if (e.key === 'Enter') {
           inputRef.current?.focus();
         }
       }
@@ -177,6 +181,7 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
     setDuplicateCardError('');
     setIsProcessing(false);
     isProcessingRef.current = false;
+    activeScanUidRef.current = null;
     lastAssignedStudentIdRef.current = student.id;
 
     // Immediately refocus main USB scanner listener for next tap
@@ -330,6 +335,7 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
         setPendingNewCard({ student: targetStudent, uid: clean });
         setPendingCardNumberInput('');
         isProcessingRef.current = false;
+        activeScanUidRef.current = null;
         setIsProcessing(false);
         requestAnimationFrame(() => {
           newCardInputRef.current?.focus();
@@ -352,13 +358,19 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
     const val = e.target.value;
     setInputValue(val);
 
-    // Auto-detect fast hardware scanner typing (4-byte, 7-byte hex or decimal UIDs)
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    // Auto-detect fast hardware scanner typing (220ms idle debounce avoids mid-burst 8-digit truncation;
+    // readers that send Enter still submit immediately via handleKeyDown with 0ms delay).
     const clean = val.trim().toUpperCase();
     if (isValidRfidUid(clean) && clean.length >= 8 && clean.length <= 16) {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
         void processScan(clean);
-      }, 40);
+      }, 220);
     }
   };
 
