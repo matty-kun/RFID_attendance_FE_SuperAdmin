@@ -114,7 +114,7 @@ export const useStudentsViewModel = (showArchived = false, termId?: string): Use
   const loadStatsAndInventory = useCallback(async () => {
     try {
       const [stats, inventory] = await Promise.all([
-        studentService.getRosterStats(),
+        studentService.getRosterStats(termId),
         request.get<{cards: {id: string; uid: string; status: string; created_at: string; last_holder?: {student_name: string; student_number: string}}[]; total: number}>('/cards?limit=100'),
       ]);
       setStudentStats(stats);
@@ -123,7 +123,7 @@ export const useStudentsViewModel = (showArchived = false, termId?: string): Use
     } catch {
       // Non-fatal stats/inventory refresh error
     }
-  }, []);
+  }, [termId]);
 
   const loadStudents = useCallback(async (includeMeta = true) => {
     const currentRequest = ++requestId.current;
