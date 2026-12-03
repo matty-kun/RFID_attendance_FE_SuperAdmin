@@ -15,7 +15,10 @@ export const studentService = {
         ...(term_id ? { term_id } : {}),
       },
     }),
-  getRosterStats: () => request.get<StudentRosterStats>('/students/stats'),
+  getRosterStats: (term_id?: string) =>
+    request.get<StudentRosterStats>('/students/stats', {
+      params: term_id ? { term_id } : undefined,
+    }),
   registerStudent: (payload: RegisterStudentPayload) =>
     request.post<StudentRecord>('/students', payload),
   bulkRegisterStudents: (students: RegisterStudentPayload[]) =>
