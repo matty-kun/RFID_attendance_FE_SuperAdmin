@@ -251,6 +251,10 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
 
   const handleInlineCardSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (autoSubmitTimeoutRef.current) {
+      clearTimeout(autoSubmitTimeoutRef.current);
+      autoSubmitTimeoutRef.current = null;
+    }
     await submitCardUid(inlineCardUid, inlineCardNumber);
   };
 

@@ -110,6 +110,15 @@ export const useStudentsViewModel = (showArchived = false, termId?: string): Use
   const [studentStats, setStudentStats] = useState<StudentRosterStats>({ active: 0, with_cards: 0, without_cards: 0, archived: 0 });
   const [error, setError] = useState('');
   const requestId = useRef(0);
+  const silentSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (silentSyncTimerRef.current) {
+        clearTimeout(silentSyncTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadStatsAndInventory = useCallback(async () => {
     try {
@@ -125,9 +134,11 @@ export const useStudentsViewModel = (showArchived = false, termId?: string): Use
     }
   }, [termId]);
 
-  const loadStudents = useCallback(async (includeMeta = true) => {
+  const loadStudents = useCallback(async (includeMeta = true, silent = false) => {
     const currentRequest = ++requestId.current;
-    setIsLoading(true);
+    if (!silent) {
+      setIsLoading(true);
+    }
     setError('');
     try {
       const [data] = await Promise.all([
@@ -139,13 +150,23 @@ export const useStudentsViewModel = (showArchived = false, termId?: string): Use
         setTotal(data.total);
       }
     } catch (err: any) {
-      if (currentRequest === requestId.current) {
+      if (currentRequest === requestId.current && !silent) {
         setError(err?.response?.data?.error?.message || 'Could not load students. Try again.');
       }
     } finally {
-      if (currentRequest === requestId.current) setIsLoading(false);
+      if (currentRequest === requestId.current && !silent) setIsLoading(false);
     }
   }, [sort, direction, showArchived, termId, loadStatsAndInventory]);
+
+  const scheduleSilentSync = useCallback(() => {
+    if (silentSyncTimerRef.current) {
+      clearTimeout(silentSyncTimerRef.current);
+    }
+    silentSyncTimerRef.current = setTimeout(() => {
+      silentSyncTimerRef.current = null;
+      void loadStudents(true, true);
+    }, 4000);
+  }, [loadStudents]);
 
   useEffect(() => {
     void loadStatsAndInventory();
@@ -313,12 +334,20 @@ export const useStudentsViewModel = (showArchived = false, termId?: string): Use
     const targetStudent = students.find((s) => s.id === studentId);
     const previousUid = targetStudent?.rfid_uid;
     const previousCardNumber = targetStudent?.card_number;
+    const wasCardless = !previousUid;
 
     // Instant optimistic update (0ms UI transition to next student in queue)
     setStudents((prev) =>
       prev.map((s) => (s.id === studentId ? { ...s, rfid_uid: clean, card_number: cardNumber || s.card_number } : s))
     );
     setUnassignedPool((prev) => prev.filter((c) => c.uid.toUpperCase() !== clean));
+    if (wasCardless) {
+      setStudentStats((prev) => ({
+        ...prev,
+        with_cards: prev.with_cards + 1,
+        without_cards: Math.max(0, prev.without_cards - 1),
+      }));
+    }
 
     try {
       if (previousUid && previousUid.trim().toUpperCase() !== clean) {
@@ -328,16 +357,30 @@ export const useStudentsViewModel = (showArchived = false, termId?: string): Use
           // Fallback handled on backend
         }
       }
-      await studentService.updateStudent(studentId, { rfid_uid: clean, card_number: cardNumber || undefined });
-      toast.success(`Card ${cardNumber || clean} successfully linked to ${targetStudent?.name || 'student'}!`);
-      // Non-blocking background re-sync
-      void loadStudents();
-      return { success: true, message: `Card ${cardNumber || clean} successfully linked to student!` };
+      const updated = await studentService.updateStudent(studentId, { rfid_uid: clean, card_number: cardNumber || undefined });
+      setStudents((prev) =>
+        prev.map((s) =>
+          s.id === studentId
+            ? { ...s, rfid_uid: updated.rfid_uid ?? clean, card_number: updated.card_number ?? cardNumber ?? s.card_number }
+            : s
+        )
+      );
+      toast.success(`Card ${updated.card_number || cardNumber || clean} successfully linked to ${targetStudent?.name || 'student'}!`);
+      // Debounced silent background re-sync so rapid consecutive taps never pile up 700-row reloads
+      scheduleSilentSync();
+      return { success: true, message: `Card ${updated.card_number || cardNumber || clean} successfully linked to student!` };
     } catch (err: any) {
       // Revert optimistic update on failure
       setStudents((prev) =>
         prev.map((s) => (s.id === studentId ? { ...s, rfid_uid: previousUid, card_number: previousCardNumber } : s))
       );
+      if (wasCardless) {
+        setStudentStats((prev) => ({
+          ...prev,
+          with_cards: Math.max(0, prev.with_cards - 1),
+          without_cards: prev.without_cards + 1,
+        }));
+      }
       const apiMsg = err?.response?.data?.error?.message || err?.message || 'Failed to link card to student.';
       toast.error(apiMsg);
       return { success: false, message: apiMsg };
