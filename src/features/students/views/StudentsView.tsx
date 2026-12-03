@@ -572,6 +572,15 @@ export const StudentsView: React.FC = () => {
                           setPage(1);
                         },
                       }
+                    : studentTab === 'archived'
+                    ? {
+                        label: 'View Active Students',
+                        variant: 'secondary',
+                        onClick: () => {
+                          setStudentTab('active');
+                          setPage(1);
+                        },
+                      }
                     : {
                         label: 'Add Student',
                         variant: 'primary',
