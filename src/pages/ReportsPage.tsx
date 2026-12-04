@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, Calendar, CalendarDays, Clock, GraduationCap, MapPin, Search } from 'lucide-react';
+import { ArrowRightLeft, Calendar, CalendarDays, Clock, GraduationCap, List, MapPin, Search, UserCheck, UserX } from 'lucide-react';
 import { toast } from '../context';
 import { Dropdown } from '../components/common/Dropdown';
 import { ExportButton, type ExportFormat } from '../components/common/ExportButton';
@@ -7,11 +7,13 @@ import { Checkbox } from '../components/common/Checkbox';
 import { Button } from '../components/common/Button';
 import { request } from '../services/apiClient';
 import { adminService } from '../services/adminService';
+import { studentService } from '../features/students/services/studentService';
 import { useAcademicTerm } from '../context/AcademicTermContext';
 import type { AcademicTerm, EventRecord, SessionRecord } from '../types';
 import { formatReportSessionLabel, type ReportSessionItem, type ReportCheckpointItem, type ReportCourseItem, type ReportStudentAttendanceRow } from './auditPreviewRecords';
 import { StudentProfileDrawer } from '../features/students/views/StudentProfileDrawer';
 import type { StudentRecord } from '../features/students/models';
+import { formatYearLevel } from '../utils/formatters';
 
 type Snapshot = {
   summary: { studentsCheckedIn: number; uniqueStudents?: number; timeIns: number; timeOuts: number; totalScans: number };
@@ -127,6 +129,13 @@ export function ReportsPage() {
   const [page, setPage] = useState(1);
   const pageSize = 25;
   const [selectedStudentForProfile, setSelectedStudentForProfile] = useState<StudentRecord | null>(null);
+  const [attendanceView, setAttendanceView] = useState<'records' | 'present' | 'absent'>('records');
+  const [activeRoster, setActiveRoster] = useState<StudentRecord[]>([]);
+  const [allMatchedRows, setAllMatchedRows] = useState<Snapshot['rows']>([]);
+  const [rosterRowsLoadedKey, setRosterRowsLoadedKey] = useState<string>('');
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [rosterPage, setRosterPage] = useState(1);
+  const rosterRequestId = useRef(0);
 
   useEffect(() => { void adminService.getEvents().then(setEvents).catch(() => toast.error('Could not load events.')); }, []);
   useEffect(() => { const timer = window.setTimeout(() => { setQuery(search.trim()); setPage(1); }, 250); return () => window.clearTimeout(timer); }, [search]);
@@ -498,6 +507,200 @@ export function ReportsPage() {
     rows.forEach((r) => knownRowsMap.current.set(r.id, r));
     return rows;
   }, [snapshot?.rows, mapReportRow]);
+
+  // Load active student roster for the selected academic term (powers Present & Absent views)
+  useEffect(() => {
+    let cancelled = false;
+    void studentService
+      .getStudents(1, '', 'name', 'asc', 100, false, true, termId || undefined)
+      .then((res) => {
+        if (!cancelled) {
+          setActiveRoster(res?.students ?? []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setActiveRoster([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [termId]);
+
+  const rosterFilterParams = useMemo(
+    () => ({
+      ...(termId ? { term_id: termId } : {}),
+      ...(startDate ? { startDate } : {}),
+      ...(endDate ? { endDate } : {}),
+      ...(session !== 'all' ? { session } : {}),
+      ...(event !== 'all' ? { event } : {}),
+      ...(course !== 'all' ? { course } : {}),
+      ...(type !== 'all' ? { type } : {}),
+      ...(location !== 'all' ? { location } : {}),
+    }),
+    [termId, startDate, endDate, session, event, course, type, location]
+  );
+  const rosterFilterKey = useMemo(() => JSON.stringify(rosterFilterParams), [rosterFilterParams]);
+
+  // Reset Present/Absent pagination when switching view, filters, or search
+  useEffect(() => {
+    setRosterPage(1);
+  }, [attendanceView, rosterFilterKey, search]);
+
+  // Fetch all matching scan rows for the active filter when user opens Present or Absent tab
+  useEffect(() => {
+    if (attendanceView === 'records') return;
+    if (rosterRowsLoadedKey === rosterFilterKey) return;
+
+    // Fast path: if current snapshot already contains all rows (no search query active)
+    if (!query && snapshot && snapshot.rowTotal <= pageSize) {
+      setAllMatchedRows(snapshot.rows ?? []);
+      setRosterRowsLoadedKey(rosterFilterKey);
+      return;
+    }
+
+    const reqId = ++rosterRequestId.current;
+    setRosterLoading(true);
+    void (async () => {
+      try {
+        const collected: Snapshot['rows'] = [];
+        const first = await request.get<Snapshot>('/reports', {
+          params: { ...rosterFilterParams, page: 1, limit: 100 },
+        });
+        collected.push(...(first.rows ?? []));
+        const totalPages = Math.ceil((first.rowTotal ?? 0) / 100);
+        for (let p = 2; p <= totalPages; p++) {
+          if (reqId !== rosterRequestId.current) return;
+          const next = await request.get<Snapshot>('/reports', {
+            params: { ...rosterFilterParams, page: p, limit: 100 },
+          });
+          collected.push(...(next.rows ?? []));
+        }
+        if (reqId === rosterRequestId.current) {
+          setAllMatchedRows(collected);
+          setRosterRowsLoadedKey(rosterFilterKey);
+        }
+      } catch {
+        if (reqId === rosterRequestId.current) {
+          toast.error('Could not load present/absent student list.');
+        }
+      } finally {
+        if (reqId === rosterRequestId.current) {
+          setRosterLoading(false);
+        }
+      }
+    })();
+  }, [attendanceView, rosterFilterKey, rosterRowsLoadedKey, rosterFilterParams, query, snapshot, pageSize]);
+
+  const rosterFilteredByCourse = useMemo(() => {
+    if (course === 'all') return activeRoster;
+    const norm = course.trim().toLowerCase();
+    return activeRoster.filter((s) => (s.course || '').trim().toLowerCase() === norm);
+  }, [activeRoster, course]);
+
+  const { presentStudentsList, absentStudentsList, presentCountTotal, absentCountTotal } = useMemo(() => {
+    const rowsByStudent = new Map<string, Snapshot['rows']>();
+    const sourceRows =
+      rosterRowsLoadedKey === rosterFilterKey
+        ? allMatchedRows
+        : !query && snapshot && snapshot.rowTotal <= pageSize
+        ? snapshot.rows ?? []
+        : [];
+
+    for (const row of sourceRows) {
+      const studentId = row.id.split('::')[0];
+      if (!studentId) continue;
+      const list = rowsByStudent.get(studentId) ?? [];
+      list.push(row);
+      rowsByStudent.set(studentId, list);
+    }
+
+    const totalSessionsExpected = Math.max(sessionBreakdown.length, 1);
+    const q = search.trim().toLowerCase();
+
+    const matchesSearch = (st: StudentRecord) => {
+      if (!q) return true;
+      return (
+        st.name.toLowerCase().includes(q) ||
+        st.student_id.toLowerCase().includes(q) ||
+        (st.course || '').toLowerCase().includes(q) ||
+        (st.rfid_uid || '').toLowerCase().includes(q) ||
+        (st.card_number || '').toLowerCase().includes(q)
+      );
+    };
+
+    const presentAll: Array<{
+      student: StudentRecord;
+      sessionsAttended: number;
+      totalSessions: number;
+      latestTimeIn: string;
+      latestTimeOut: string;
+      status: 'Present' | 'Partial';
+    }> = [];
+    const absentAll: StudentRecord[] = [];
+
+    for (const st of rosterFilteredByCourse) {
+      const rows = rowsByStudent.get(st.id);
+      if (rows && rows.length > 0) {
+        const distinctSessions = new Set(rows.map((r) => `${r.day}::${r.period}::${r.session}`)).size;
+        const withIn = rows.filter((r) => Boolean(r.timeIn));
+        const withOut = rows.filter((r) => Boolean(r.timeOut));
+        const latestIn = withIn.length ? formatManilaTime(withIn[0].timeIn) : '-';
+        const latestOut = withOut.length ? formatManilaTime(withOut[0].timeOut) : '-';
+        const isFull = sessionBreakdown.length <= 1 || distinctSessions >= totalSessionsExpected;
+        presentAll.push({
+          student: st,
+          sessionsAttended: distinctSessions,
+          totalSessions: sessionBreakdown.length,
+          latestTimeIn: latestIn,
+          latestTimeOut: latestOut,
+          status: isFull ? 'Present' : 'Partial',
+        });
+      } else {
+        absentAll.push(st);
+      }
+    }
+
+    const hasExactRosterCounts =
+      rosterRowsLoadedKey === rosterFilterKey || (!query && Boolean(snapshot) && (snapshot?.rowTotal ?? 0) <= pageSize);
+
+    const exactPresentCount = hasExactRosterCounts
+      ? presentAll.length
+      : Math.min(rosterFilteredByCourse.length, reportSummary.studentsCheckedIn);
+    const exactAbsentCount = hasExactRosterCounts
+      ? absentAll.length
+      : Math.max(0, rosterFilteredByCourse.length - exactPresentCount);
+
+    return {
+      presentStudentsList: presentAll.filter((item) => matchesSearch(item.student)),
+      absentStudentsList: absentAll.filter((st) => matchesSearch(st)),
+      presentCountTotal: exactPresentCount,
+      absentCountTotal: exactAbsentCount,
+    };
+  }, [
+    rosterFilteredByCourse,
+    allMatchedRows,
+    rosterRowsLoadedKey,
+    rosterFilterKey,
+    query,
+    snapshot,
+    pageSize,
+    sessionBreakdown.length,
+    search,
+    reportSummary.studentsCheckedIn,
+  ]);
+
+  const activeRosterListLength =
+    attendanceView === 'present' ? presentStudentsList.length : absentStudentsList.length;
+  const rosterTotalPages = Math.max(1, Math.ceil(activeRosterListLength / pageSize));
+  const safeRosterPage = Math.min(Math.max(1, rosterPage), rosterTotalPages);
+  const pagedPresentStudents = useMemo(
+    () => presentStudentsList.slice((safeRosterPage - 1) * pageSize, safeRosterPage * pageSize),
+    [presentStudentsList, safeRosterPage, pageSize]
+  );
+  const pagedAbsentStudents = useMemo(
+    () => absentStudentsList.slice((safeRosterPage - 1) * pageSize, safeRosterPage * pageSize),
+    [absentStudentsList, safeRosterPage, pageSize]
+  );
 
   const handleExport = async (format: ExportFormat) => {
     try {
@@ -1056,8 +1259,59 @@ export function ReportsPage() {
       {/* Student Attendance Records */}
       <section className="min-w-0 rounded-[24px] border border-[#E5E0EB] bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
+          <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-lg font-bold text-[#24133F]">Student Attendance Records</h2>
+            <div
+              className="inline-flex items-center rounded-xl border border-[#E5E0EB] bg-[#FAF8FC] p-1"
+              role="tablist"
+              aria-label="Attendance list view"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={attendanceView === 'records'}
+                onClick={() => setAttendanceView('records')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  attendanceView === 'records'
+                    ? 'bg-white text-[#24133F] shadow-xs'
+                    : 'text-[#756883] hover:text-[#24133F]'
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span>Scan Logs</span>
+                <span className="text-[11px] opacity-75 tabular-nums">({(snapshot?.rowTotal ?? 0).toLocaleString()})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={attendanceView === 'present'}
+                onClick={() => setAttendanceView('present')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  attendanceView === 'present'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-[#756883] hover:text-emerald-700'
+                }`}
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                <span>Present</span>
+                <span className="text-[11px] opacity-85 tabular-nums">({presentCountTotal.toLocaleString()})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={attendanceView === 'absent'}
+                onClick={() => setAttendanceView('absent')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                  attendanceView === 'absent'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'text-[#756883] hover:text-rose-700'
+                }`}
+              >
+                <UserX className="h-3.5 w-3.5" />
+                <span>Absent</span>
+                <span className="text-[11px] opacity-85 tabular-nums">({absentCountTotal.toLocaleString()})</span>
+              </button>
+            </div>
           </div>
           <label className="flex h-10 w-56 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-500 transition-all focus-within:border-[#7026B7] focus-within:ring-4 focus-within:ring-purple-100 md:w-64">
             <Search className="h-4 w-4 shrink-0 text-slate-400" />
@@ -1066,158 +1320,341 @@ export function ReportsPage() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search"
+              placeholder={
+                attendanceView === 'present'
+                  ? 'Search present students…'
+                  : attendanceView === 'absent'
+                  ? 'Search absent students…'
+                  : 'Search'
+              }
               className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400"
             />
           </label>
         </div>
 
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="text-[#756883] font-medium">
-                <th className="w-9 py-3 pr-3">
-                  <Checkbox
-                    aria-label="Select all students on page"
-                    checked={filteredStudents.length > 0 && filteredStudents.every((r) => selected.includes(r.id))}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        const pageIds = filteredStudents.map((r) => r.id);
-                        setSelected((prev) => Array.from(new Set([...prev, ...pageIds])));
-                      } else {
-                        const pageIdSet = new Set(filteredStudents.map((r) => r.id));
-                        setSelected((prev) => prev.filter((id) => !pageIdSet.has(id)));
-                      }
-                    }}
-                  />
-                </th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Name</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Course</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Event &amp; Session</th>
-                <th className="px-3 py-3 text-center font-medium whitespace-nowrap">Time In</th>
-                <th className="px-3 py-3 text-center font-medium whitespace-nowrap">Time Out</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Admin Officer</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Status</th>
-              </tr>
-            </thead>
-            <tbody className={`divide-y divide-[#F1EEF4] transition-opacity duration-150 ${isFetchingPage ? 'opacity-40 pointer-events-none' : ''}`}>
-              {filteredStudents.map((record) => (
-                <tr key={record.id} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="py-3 pr-3">
-                    <Checkbox
-                      aria-label={`Select ${record.name}`}
-                      checked={selected.includes(record.id)}
-                      onChange={(e) =>
-                        setSelected((prev) =>
-                          e.target.checked ? [...prev, record.id] : prev.filter((id) => id !== record.id)
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="px-3 py-3 font-medium whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedStudentForProfile({
-                          id: record.id.split('::')[0],
-                          name: record.name,
-                          student_id: record.id.split('::')[0].substring(0, 8),
-                          course: record.course,
-                          year_level: 1,
-                          created_at: new Date().toISOString(),
-                        })
-                      }
-                      className="flex items-center gap-2.5 text-left cursor-pointer group"
-                    >
-                      <div
-                        className={`w-7 h-7 rounded-full ${record.avatarBg} ${record.avatarColor} font-bold text-xs flex items-center justify-center shrink-0`}
-                      >
-                        {record.initials}
-                      </div>
-                      <span className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
-                        {record.name}
-                      </span>
-                    </button>
-                  </td>
-                  <td className="px-3 py-3 text-[#24133F] whitespace-nowrap">
-                    {record.course || '-'}
-                  </td>
-                  <td className="px-3 py-3 text-[#24133F] max-w-[200px]">
-                    <div className="font-semibold text-xs leading-tight truncate" title={record.event || '-'}>{record.event || '-'}</div>
-                    <div className="text-[11px] text-[#756883] mt-0.5 leading-tight truncate" title={formatReportSessionLabel(record) || '-'}>{formatReportSessionLabel(record) || '-'}</div>
-                  </td>
-                  <td className="px-3 py-3 text-center text-[#24133F] whitespace-nowrap">
-                    {record.timeIn || '-'}
-                  </td>
-                  <td className="px-3 py-3 text-center text-[#24133F] whitespace-nowrap">
-                    {record.timeOut || '-'}
-                  </td>
-                  <td className="px-3 py-3 text-[#24133F] whitespace-nowrap">
-                    {record.scannedByIn && record.scannedByOut && record.scannedByIn !== record.scannedByOut ? (
-                      <div className="flex flex-col text-[11px] leading-tight">
-                        <span className="text-emerald-700 font-medium">In: {record.scannedByIn}</span>
-                        <span className="text-rose-700 font-medium">Out: {record.scannedByOut}</span>
-                      </div>
-                    ) : record.adminOfficer && record.adminOfficer !== '—' && record.adminOfficer !== '-' ? (
-                      <span className="font-medium text-xs text-[#24133F]">{record.adminOfficer}</span>
-                    ) : (
-                      <span className="inline-block w-10 text-center text-[#756883]">-</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-3 whitespace-nowrap">
-                    <span
-                      className={`inline-block px-3 py-1 rounded-full text-xs font-semibold text-white ${
-                        record.status === 'Completed'
-                          ? 'bg-[#10B981]'
-                          : record.status === 'Time In Only'
-                          ? 'bg-[#F59E0B]'
-                          : 'bg-[#EF4444]'
-                      }`}
-                    >
-                      {record.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {attendanceView === 'records' ? (
+            <>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="text-[#756883] font-medium">
+                    <th className="w-9 py-3 pr-3">
+                      <Checkbox
+                        aria-label="Select all students on page"
+                        checked={filteredStudents.length > 0 && filteredStudents.every((r) => selected.includes(r.id))}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            const pageIds = filteredStudents.map((r) => r.id);
+                            setSelected((prev) => Array.from(new Set([...prev, ...pageIds])));
+                          } else {
+                            const pageIdSet = new Set(filteredStudents.map((r) => r.id));
+                            setSelected((prev) => prev.filter((id) => !pageIdSet.has(id)));
+                          }
+                        }}
+                      />
+                    </th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Name</th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Course</th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Event &amp; Session</th>
+                    <th className="px-3 py-3 text-center font-medium whitespace-nowrap">Time In</th>
+                    <th className="px-3 py-3 text-center font-medium whitespace-nowrap">Time Out</th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Admin Officer</th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Status</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y divide-[#F1EEF4] transition-opacity duration-150 ${isFetchingPage ? 'opacity-40 pointer-events-none' : ''}`}>
+                  {filteredStudents.map((record) => (
+                    <tr key={record.id} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="py-3 pr-3">
+                        <Checkbox
+                          aria-label={`Select ${record.name}`}
+                          checked={selected.includes(record.id)}
+                          onChange={(e) =>
+                            setSelected((prev) =>
+                              e.target.checked ? [...prev, record.id] : prev.filter((id) => id !== record.id)
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="px-3 py-3 font-medium whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedStudentForProfile({
+                              id: record.id.split('::')[0],
+                              name: record.name,
+                              student_id: record.id.split('::')[0].substring(0, 8),
+                              course: record.course,
+                              year_level: 1,
+                              created_at: new Date().toISOString(),
+                            })
+                          }
+                          className="flex items-center gap-2.5 text-left cursor-pointer group"
+                        >
+                          <div
+                            className={`w-7 h-7 rounded-full ${record.avatarBg} ${record.avatarColor} font-bold text-xs flex items-center justify-center shrink-0`}
+                          >
+                            {record.initials}
+                          </div>
+                          <span className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
+                            {record.name}
+                          </span>
+                        </button>
+                      </td>
+                      <td className="px-3 py-3 text-[#24133F] whitespace-nowrap">
+                        {record.course || '-'}
+                      </td>
+                      <td className="px-3 py-3 text-[#24133F] max-w-[200px]">
+                        <div className="font-semibold text-xs leading-tight truncate" title={record.event || '-'}>{record.event || '-'}</div>
+                        <div className="text-[11px] text-[#756883] mt-0.5 leading-tight truncate" title={formatReportSessionLabel(record) || '-'}>{formatReportSessionLabel(record) || '-'}</div>
+                      </td>
+                      <td className="px-3 py-3 text-center text-[#24133F] whitespace-nowrap">
+                        {record.timeIn || '-'}
+                      </td>
+                      <td className="px-3 py-3 text-center text-[#24133F] whitespace-nowrap">
+                        {record.timeOut || '-'}
+                      </td>
+                      <td className="px-3 py-3 text-[#24133F] whitespace-nowrap">
+                        {record.scannedByIn && record.scannedByOut && record.scannedByIn !== record.scannedByOut ? (
+                          <div className="flex flex-col text-[11px] leading-tight">
+                            <span className="text-emerald-700 font-medium">In: {record.scannedByIn}</span>
+                            <span className="text-rose-700 font-medium">Out: {record.scannedByOut}</span>
+                          </div>
+                        ) : record.adminOfficer && record.adminOfficer !== '—' && record.adminOfficer !== '-' ? (
+                          <span className="font-medium text-xs text-[#24133F]">{record.adminOfficer}</span>
+                        ) : (
+                          <span className="inline-block w-10 text-center text-[#756883]">-</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-xs font-semibold text-white ${
+                            record.status === 'Completed'
+                              ? 'bg-[#10B981]'
+                              : record.status === 'Time In Only'
+                              ? 'bg-[#F59E0B]'
+                              : 'bg-[#EF4444]'
+                          }`}
+                        >
+                          {record.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
 
-          {!filteredStudents.length && (
-            <p className="py-10 text-center text-xs text-[#756883]">
-              {loading
-                ? 'Loading attendance records…'
-                : 'No attendance records available.'}
-            </p>
+              {!filteredStudents.length && (
+                <p className="py-10 text-center text-xs text-[#756883]">
+                  {loading
+                    ? 'Loading attendance records…'
+                    : 'No attendance records available.'}
+                </p>
+              )}
+            </>
+          ) : attendanceView === 'present' ? (
+            <>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="text-[#756883] font-medium">
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Student</th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Course &amp; Year</th>
+                    <th className="px-3 py-3 text-center font-medium whitespace-nowrap">Sessions Attended</th>
+                    <th className="px-3 py-3 text-center font-medium whitespace-nowrap">Time In</th>
+                    <th className="px-3 py-3 text-center font-medium whitespace-nowrap">Time Out</th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1EEF4]">
+                  {pagedPresentStudents.map((item, idx) => (
+                    <tr key={item.student.id} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-3 py-3 font-medium whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedStudentForProfile(item.student)}
+                          className="flex items-center gap-2.5 text-left cursor-pointer group"
+                        >
+                          <div
+                            className={`w-7 h-7 rounded-full ${idx % 2 ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'} font-bold text-xs flex items-center justify-center shrink-0`}
+                          >
+                            {getInitials(item.student.name)}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
+                              {item.student.name}
+                            </div>
+                            <div className="text-[11px] font-mono text-[#756883]">{item.student.student_id}</div>
+                          </div>
+                        </button>
+                      </td>
+                      <td className="px-3 py-3 text-[#24133F] whitespace-nowrap">
+                        <div>{item.student.course || '-'}</div>
+                        <div className="text-[11px] text-[#756883]">{formatYearLevel(item.student.year_level)}</div>
+                      </td>
+                      <td className="px-3 py-3 text-center font-semibold text-[#24133F] tabular-nums whitespace-nowrap">
+                        {item.totalSessions > 0
+                          ? `${item.sessionsAttended} / ${item.totalSessions}`
+                          : `${item.sessionsAttended} scan${item.sessionsAttended === 1 ? '' : 's'}`}
+                      </td>
+                      <td className="px-3 py-3 text-center text-[#24133F] whitespace-nowrap">
+                        {item.latestTimeIn}
+                      </td>
+                      <td className="px-3 py-3 text-center text-[#24133F] whitespace-nowrap">
+                        {item.latestTimeOut}
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-xs font-semibold text-white ${
+                            item.status === 'Present' ? 'bg-[#10B981]' : 'bg-[#F59E0B]'
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {!pagedPresentStudents.length && (
+                <p className="py-10 text-center text-xs text-[#756883]">
+                  {rosterLoading || loading
+                    ? 'Loading present students…'
+                    : 'No present students found for the selected filters.'}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="text-[#756883] font-medium">
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Student</th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Course &amp; Year</th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">RFID Card</th>
+                    <th className="px-3 py-3 text-center font-medium whitespace-nowrap">Missed Sessions</th>
+                    <th className="px-3 py-3 font-medium whitespace-nowrap">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1EEF4]">
+                  {pagedAbsentStudents.map((st, idx) => (
+                    <tr key={st.id} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-3 py-3 font-medium whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedStudentForProfile(st)}
+                          className="flex items-center gap-2.5 text-left cursor-pointer group"
+                        >
+                          <div
+                            className={`w-7 h-7 rounded-full ${idx % 2 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'} font-bold text-xs flex items-center justify-center shrink-0`}
+                          >
+                            {getInitials(st.name)}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
+                              {st.name}
+                            </div>
+                            <div className="text-[11px] font-mono text-[#756883]">{st.student_id}</div>
+                          </div>
+                        </button>
+                      </td>
+                      <td className="px-3 py-3 text-[#24133F] whitespace-nowrap">
+                        <div>{st.course || '-'}</div>
+                        <div className="text-[11px] text-[#756883]">{formatYearLevel(st.year_level)}</div>
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        {st.card_number || st.rfid_uid ? (
+                          <span className="font-mono text-[11px] font-semibold text-[#7026B7] bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg">
+                            {st.card_number || st.rfid_uid}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] italic text-slate-400">No card linked</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 text-center font-semibold text-rose-600 tabular-nums whitespace-nowrap">
+                        {sessionBreakdown.length > 0
+                          ? `${sessionBreakdown.length} / ${sessionBreakdown.length}`
+                          : 'No scans'}
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold text-white bg-[#EF4444]">
+                          Absent
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {!pagedAbsentStudents.length && (
+                <p className="py-10 text-center text-xs text-[#756883]">
+                  {rosterLoading || loading
+                    ? 'Loading absent students…'
+                    : 'No absent students — everyone in this filter attended!'}
+                </p>
+              )}
+            </>
           )}
         </div>
       </section>
       <div className="flex items-center justify-between text-xs text-[#756883]">
-        <span>
-          {(snapshot?.rowTotal ?? 0).toLocaleString()} records · Page {page} of {Math.max(1, Math.ceil((snapshot?.rowTotal ?? 0) / pageSize))}
-          {isFetchingPage && <span className="ml-2 inline-flex items-center text-[#7026B7] font-medium animate-pulse">Loading page…</span>}
-        </span>
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={loading || isFetchingPage || page <= 1}
-            onMouseEnter={() => prefetchPage(page - 1)}
-            onClick={() => handlePageChange(page - 1)}
-          >
-            Previous
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={loading || isFetchingPage || page * pageSize >= (snapshot?.rowTotal ?? 0)}
-            onMouseEnter={() => prefetchPage(page + 1)}
-            onClick={() => handlePageChange(page + 1)}
-          >
-            Next
-          </Button>
-        </div>
+        {attendanceView === 'records' ? (
+          <>
+            <span>
+              {(snapshot?.rowTotal ?? 0).toLocaleString()} records · Page {page} of {Math.max(1, Math.ceil((snapshot?.rowTotal ?? 0) / pageSize))}
+              {isFetchingPage && <span className="ml-2 inline-flex items-center text-[#7026B7] font-medium animate-pulse">Loading page…</span>}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={loading || isFetchingPage || page <= 1}
+                onMouseEnter={() => prefetchPage(page - 1)}
+                onClick={() => handlePageChange(page - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={loading || isFetchingPage || page * pageSize >= (snapshot?.rowTotal ?? 0)}
+                onMouseEnter={() => prefetchPage(page + 1)}
+                onClick={() => handlePageChange(page + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span>
+              {activeRosterListLength.toLocaleString()} {attendanceView} student{activeRosterListLength === 1 ? '' : 's'} · Page {safeRosterPage} of {rosterTotalPages}
+              {rosterLoading && <span className="ml-2 inline-flex items-center text-[#7026B7] font-medium animate-pulse">Loading roster…</span>}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={rosterLoading || safeRosterPage <= 1}
+                onClick={() => setRosterPage(safeRosterPage - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={rosterLoading || safeRosterPage >= rosterTotalPages}
+                onClick={() => setRosterPage(safeRosterPage + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Student Profile & Attendance Compliance Drawer */}
