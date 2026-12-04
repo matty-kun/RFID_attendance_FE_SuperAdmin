@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, Calendar, CalendarDays, Clock, GraduationCap, List, MapPin, Search, UserCheck, UserX } from 'lucide-react';
+import { ArrowRightLeft, Calendar, CalendarDays, Clock, GraduationCap, MapPin, Search } from 'lucide-react';
 import { toast } from '../context';
 import { Dropdown } from '../components/common/Dropdown';
 import { ExportButton, type ExportFormat } from '../components/common/ExportButton';
@@ -1258,11 +1258,11 @@ export function ReportsPage() {
 
       {/* Student Attendance Records */}
       <section className="min-w-0 rounded-[24px] border border-[#E5E0EB] bg-white p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-lg font-bold text-[#24133F]">Student Attendance Records</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-[#24133F]">Student Attendance Records</h2>
+          <div className="flex flex-wrap items-center gap-2">
             <div
-              className="inline-flex items-center rounded-xl border border-[#E5E0EB] bg-[#FAF8FC] p-1"
+              className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50/80 p-1"
               role="tablist"
               aria-label="Attendance list view"
             >
@@ -1271,65 +1271,65 @@ export function ReportsPage() {
                 role="tab"
                 aria-selected={attendanceView === 'records'}
                 onClick={() => setAttendanceView('records')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex h-full items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-all cursor-pointer ${
                   attendanceView === 'records'
-                    ? 'bg-white text-[#24133F] shadow-xs'
-                    : 'text-[#756883] hover:text-[#24133F]'
+                    ? 'bg-white text-[#24133F] font-semibold shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <List className="h-3.5 w-3.5" />
-                <span>Scan Logs</span>
-                <span className="text-[11px] opacity-75 tabular-nums">({(snapshot?.rowTotal ?? 0).toLocaleString()})</span>
+                <span>Scans</span>
+                <span className="text-[11px] text-slate-400 tabular-nums">{(snapshot?.rowTotal ?? 0).toLocaleString()}</span>
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={attendanceView === 'present'}
                 onClick={() => setAttendanceView('present')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex h-full items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-all cursor-pointer ${
                   attendanceView === 'present'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-[#756883] hover:text-emerald-700'
+                    ? 'bg-white text-emerald-700 font-semibold shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <UserCheck className="h-3.5 w-3.5" />
+                <span className={`h-1.5 w-1.5 rounded-full ${attendanceView === 'present' ? 'bg-emerald-500' : 'bg-emerald-400/60'}`} />
                 <span>Present</span>
-                <span className="text-[11px] opacity-85 tabular-nums">({presentCountTotal.toLocaleString()})</span>
+                <span className="text-[11px] text-slate-400 tabular-nums">{presentCountTotal.toLocaleString()}</span>
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={attendanceView === 'absent'}
                 onClick={() => setAttendanceView('absent')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex h-full items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-all cursor-pointer ${
                   attendanceView === 'absent'
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'text-[#756883] hover:text-rose-700'
+                    ? 'bg-white text-rose-600 font-semibold shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <UserX className="h-3.5 w-3.5" />
+                <span className={`h-1.5 w-1.5 rounded-full ${attendanceView === 'absent' ? 'bg-rose-500' : 'bg-rose-400/60'}`} />
                 <span>Absent</span>
-                <span className="text-[11px] opacity-85 tabular-nums">({absentCountTotal.toLocaleString()})</span>
+                <span className="text-[11px] text-slate-400 tabular-nums">{absentCountTotal.toLocaleString()}</span>
               </button>
             </div>
+
+            <label className="flex h-10 w-52 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-500 transition-all focus-within:border-[#7026B7] focus-within:ring-4 focus-within:ring-purple-100 md:w-60">
+              <Search className="h-4 w-4 shrink-0 text-slate-400" />
+              <span className="sr-only">Search attendance records</span>
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  attendanceView === 'present'
+                    ? 'Search present…'
+                    : attendanceView === 'absent'
+                    ? 'Search absent…'
+                    : 'Search'
+                }
+                className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400"
+              />
+            </label>
           </div>
-          <label className="flex h-10 w-56 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-slate-500 transition-all focus-within:border-[#7026B7] focus-within:ring-4 focus-within:ring-purple-100 md:w-64">
-            <Search className="h-4 w-4 shrink-0 text-slate-400" />
-            <span className="sr-only">Search attendance records</span>
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={
-                attendanceView === 'present'
-                  ? 'Search present students…'
-                  : attendanceView === 'absent'
-                  ? 'Search absent students…'
-                  : 'Search'
-              }
-              className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400"
-            />
-          </label>
         </div>
 
         <div className="mt-5 overflow-x-auto">
