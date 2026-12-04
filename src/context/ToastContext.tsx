@@ -156,7 +156,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           <div
             role="status"
             aria-live="polite"
-            className={`fixed top-6 left-1/2 -translate-x-1/2 z-[1000] flex max-w-md items-center gap-2.5 rounded-full px-5 py-3 shadow-2xl text-white animate-in slide-in-from-top-3 duration-200 ${
+            className={`fixed top-6 left-1/2 -translate-x-1/2 z-[1000] flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2.5 rounded-full px-5 py-3 shadow-2xl text-white animate-in slide-in-from-top-3 duration-200 ${
               activeToast.type === 'error'
                 ? 'bg-[#EF3340]'
                 : activeToast.type === 'warning'
@@ -176,7 +176,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               <Check className="h-4 w-4 shrink-0 text-white stroke-[2.5]" />
             )}
 
-            <span className="text-xs font-semibold leading-tight text-white whitespace-nowrap">
+            <span className="text-xs font-semibold leading-snug text-white">
               {activeToast.message}
             </span>
 
