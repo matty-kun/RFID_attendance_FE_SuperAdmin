@@ -549,7 +549,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
         }
       }
 
-      toast.success(`Event "${createdEvent.name}" published to the backend!`);
+      toast.success(`Event "${createdEvent.name}" created successfully.`);
       draftStorage.clear('create_event');
       setHasRestoredDraft(false);
       onPublished?.(createdEvent);
