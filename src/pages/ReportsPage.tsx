@@ -13,7 +13,7 @@ import type { AcademicTerm, EventRecord, SessionRecord } from '../types';
 import { formatReportSessionLabel, type ReportSessionItem, type ReportCheckpointItem, type ReportCourseItem, type ReportStudentAttendanceRow } from './auditPreviewRecords';
 import { StudentProfileDrawer } from '../features/students/views/StudentProfileDrawer';
 import type { StudentRecord } from '../features/students/models';
-import { formatYearLevel } from '../utils/formatters';
+import { formatStudentName, formatYearLevel } from '../utils/formatters';
 
 type Snapshot = {
   summary: { studentsCheckedIn: number; uniqueStudents?: number; timeIns: number; timeOuts: number; totalScans: number };
@@ -480,10 +480,11 @@ export function ReportsPage() {
       (event !== 'all' ? eventsById.get(event) : undefined) ||
       (uniqueEvents.length === 1 ? uniqueEvents[0] : undefined) ||
       '-';
+    const displayName = formatStudentName(row.name);
     return {
       id: row.id,
-      name: row.name,
-      initials: getInitials(row.name),
+      name: displayName,
+      initials: getInitials(displayName),
       avatarBg: index % 2 ? 'bg-purple-200' : 'bg-purple-100',
       avatarColor: 'text-purple-800',
       course: row.course,
@@ -742,7 +743,10 @@ export function ReportsPage() {
       try {
         const rosterRes = await request.get<{ students: any[] }>('/students/roster');
         if (rosterRes?.students) {
-          allStudents = rosterRes.students;
+          allStudents = rosterRes.students.map((st) => ({
+            ...st,
+            name: formatStudentName(st.name),
+          }));
         }
       } catch {
         // non-blocking fallback
