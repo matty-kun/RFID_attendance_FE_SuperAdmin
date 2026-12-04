@@ -37,7 +37,7 @@ export const toast = {
     const opts: ToastOptions =
       typeof options === 'string' ? { type: options } : options || {};
     const type = opts.type || 'success';
-    const duration = opts.duration ?? 3500;
+    const duration = opts.duration ?? 4500;
     if (globalListener) {
       globalListener(
         {
@@ -118,7 +118,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   useEffect(() => {
-    globalListener = (nextToast, duration = 3500) => {
+    globalListener = (nextToast, duration = 4500) => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
@@ -154,7 +154,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {activeToast &&
         createPortal(
           <div
-            className={`fixed bottom-6 left-6 z-[1000] flex items-center gap-2.5 rounded-full px-5 py-3 shadow-2xl text-white animate-in slide-in-from-bottom-4 duration-200 ${
+            role="status"
+            aria-live="polite"
+            className={`fixed top-6 right-6 z-[1000] flex max-w-md items-center gap-2.5 rounded-full px-5 py-3 shadow-2xl text-white animate-in slide-in-from-top-3 duration-200 ${
               activeToast.type === 'error'
                 ? 'bg-[#EF3340]'
                 : activeToast.type === 'warning'

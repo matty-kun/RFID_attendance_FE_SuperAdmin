@@ -7,6 +7,7 @@ import { soundManager } from '../utils/audioFeedback';
 import { request } from '../services/apiClient';
 import { Button } from '../components/common/Button';
 import { CardRegisterActionsDropdown } from '../components/cards/CardRegisterActionsDropdown';
+import { formatStudentName } from '../utils/formatters';
 import { StudentProfileDrawer } from '../features/students/views/StudentProfileDrawer';
 import { studentService } from '../features/students/services/studentService';
 import type { StudentRecord } from '../features/students/models';
@@ -706,7 +707,7 @@ export function CardsPage() {
                           <p className="mt-0.5 font-mono text-[10px] text-[#756883]">UID {card.uid}</p>
                         </div>
                       </div>
-                    </td><td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 font-bold capitalize ${statusStyle[card.status]}`}>{card.status}</span></td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E9FC] text-[10px] font-bold text-[#7026B7] group-hover:scale-105 transition-transform">{card.holder.student_name.split(' ').map(part => part[0]).slice(0, 2).join('')}</span>}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{card.holder.student_name}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right"><button type="button" onClick={(e) => { e.stopPropagation(); void openDetail(card); }} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-700 shadow-2xs transition-all hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 cursor-pointer">View History →</button></td></tr>); })}</tbody></table>}
+                    </td><td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 font-bold capitalize ${statusStyle[card.status]}`}>{card.status}</span></td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E9FC] text-[10px] font-bold text-[#7026B7] group-hover:scale-105 transition-transform">{formatStudentName(card.holder.student_name).split(' ').map(part => part[0]).slice(0, 2).join('')}</span>}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{formatStudentName(card.holder.student_name)}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right"><button type="button" onClick={(e) => { e.stopPropagation(); void openDetail(card); }} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-700 shadow-2xs transition-all hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 cursor-pointer">View History →</button></td></tr>); })}</tbody></table>}
     </div>
     </div>
     {total > 25 && <div className="flex items-center justify-end gap-2 text-xs"><Button variant="secondary" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page} of {Math.ceil(total / 25)}</span><Button variant="secondary" size="sm" disabled={page * 25 >= total} onClick={() => setPage(page + 1)}>Next</Button></div>}
@@ -853,7 +854,7 @@ export function CardsPage() {
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <b className="text-sm font-bold text-[#24133F] truncate">
-                                {a.student_name}
+                                {formatStudentName(a.student_name)}
                               </b>
                               <span className="rounded-full bg-[#F7F1FD] px-2 py-0.5 text-xs font-bold text-[#7026B7]">
                                 @{a.student_number}
@@ -1042,7 +1043,7 @@ export function CardsPage() {
                           {event.student_name && (
                             <>
                               <span className="text-xs text-slate-400 font-normal">{prep}</span>
-                              <b className="font-bold text-[#24133F]">{event.student_name}</b>
+                              <b className="font-bold text-[#24133F]">{formatStudentName(event.student_name)}</b>
                               {event.student_number && (
                                 <span className="rounded-full bg-[#F7F1FD] px-2 py-0.5 text-[11px] font-bold text-[#7026B7]">
                                   @{event.student_number}
