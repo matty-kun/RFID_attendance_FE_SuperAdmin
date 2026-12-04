@@ -3,7 +3,7 @@ import { Drawer } from '../../../components/common/Drawer';
 import { Dropdown } from '../../../components/common/Dropdown';
 import { CourseCombobox } from '../../../components/common/CourseCombobox';
 import { Input } from '../../../components/common/Input';
-import { Eye, EyeOff, Sparkles, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Trash2 } from 'lucide-react';
 import { draftStorage } from '../../../utils/draftStorage';
 import { soundManager } from '../../../utils/audioFeedback';
 import { toast } from '../../../context';
@@ -334,7 +334,6 @@ export const AddStudentDrawer: React.FC<AddStudentDrawerProps> = ({
         {restoredDraft && (
           <div className="flex items-center justify-between gap-2 rounded-2xl border border-purple-200 bg-purple-50/80 px-3.5 py-2.5 text-xs text-[#7026B7]">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 shrink-0 text-[#7026B7]" />
               <span className="font-bold">Restored unsaved draft</span>
             </div>
             <button
