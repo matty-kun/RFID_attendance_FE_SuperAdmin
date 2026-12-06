@@ -366,4 +366,54 @@ describe('bulkPhotoValidation utility', () => {
       expect(result.unmatchedCount).toBe(0);
     });
   });
+
+  describe('student name filename matching (LSG Last, First M. format)', () => {
+    const roster: MinimalStudentForMatching[] = [
+      { id: 'st-1', student_id: '2026-0001', name: 'Hannah Mitz Barrientos Corpuz' },
+      { id: 'st-2', student_id: '2026-0002', name: 'Corpuz, Hannah Mitz Bautista' },
+      { id: 'st-3', student_id: '2026-0003', name: 'De la Cruz, Juan Mendoza' },
+      { id: 'st-4', student_id: '2026-0004', name: 'Blancaflor, Jose Verano Iii' },
+      { id: 'st-5', student_id: '2026-0005', name: 'Jan Matthew Vargas' },
+      { id: 'st-6', student_id: '2026-0006', name: 'Peña, Maria Andrea' },
+    ];
+
+    it('matches "Last, First Middle Initial." filenames including double-dot and multi-word surnames', async () => {
+      const files = [
+        { name: 'De la Cruz, Juan M..jpg', blob: new Blob(['a'], { type: 'image/jpeg' }) },
+        { name: 'Blancaflor, Jose V. III.png', blob: new Blob(['b'], { type: 'image/png' }) },
+        { name: 'Pena, Maria A.jpg', blob: new Blob(['c'], { type: 'image/jpeg' }) },
+        { name: 'Vargas, Jan Matthew.jpg', blob: new Blob(['d'], { type: 'image/jpeg' }) },
+        { name: 'Jan Matthew Vargas.png', blob: new Blob(['e'], { type: 'image/png' }) },
+      ];
+
+      const result = await parsePhotoFiles(files, roster);
+      expect(result.matchedCount).toBe(5);
+      expect(result.unmatchedCount).toBe(0);
+      expect(result.photos.map((p) => p.matchedStudent?.id)).toEqual([
+        'st-3',
+        'st-4',
+        'st-6',
+        'st-5',
+        'st-5',
+      ]);
+    });
+
+    it('matches "Corpuz, Hannah Mitz B." uniquely when only one student matches, and refuses ambiguous duplicates', async () => {
+      const singleRoster = [roster[0]];
+      const singleRes = await parsePhotoFiles(
+        [{ name: 'Corpuz, Hannah Mitz B..jpg', blob: new Blob(['x'], { type: 'image/jpeg' }) }],
+        singleRoster
+      );
+      expect(singleRes.matchedCount).toBe(1);
+      expect(singleRes.photos[0].matchedStudent?.id).toBe('st-1');
+
+      // Ambiguous: both Barrientos and Bautista have middle initial B -> should stay unmatched rather than guess wrong
+      const ambiguousRes = await parsePhotoFiles(
+        [{ name: 'Corpuz, Hannah Mitz B.jpg', blob: new Blob(['x'], { type: 'image/jpeg' }) }],
+        [roster[0], roster[1]]
+      );
+      expect(ambiguousRes.matchedCount).toBe(0);
+      expect(ambiguousRes.unmatchedCount).toBe(1);
+    });
+  });
 });

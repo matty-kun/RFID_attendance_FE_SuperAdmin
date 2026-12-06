@@ -197,7 +197,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
         if (!isUploading) onClose();
       }}
       title="Bulk Import Student Photos"
-      description="Upload student profile photos in bulk by student ID matching."
+      description="Upload student profile photos in bulk by Student ID or Student Name."
       maxWidth="3xl"
     >
       <div className="space-y-5 text-[#24133F]">
@@ -258,7 +258,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
 
             <p className="mt-1 text-xs text-[#756883] max-w-md">
               Upload a <strong>.zip</strong> archive of images or select multiple photos at once.
-              Files must be named with the <strong>Student ID</strong> (e.g. <code>2026-00101.jpg</code>).
+              Name files by <strong>Student Name</strong> (e.g. <code>Corpuz, Hannah Mitz B.jpg</code>) or <strong>Student ID</strong> (e.g. <code>2026-00101.jpg</code>).
             </p>
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] text-[#A59AAB]">
