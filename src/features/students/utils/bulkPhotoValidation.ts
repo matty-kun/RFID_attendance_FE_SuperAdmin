@@ -79,6 +79,82 @@ export async function blobToBase64(blob: Blob): Promise<string> {
   return `data:${mimeType};base64,${buffer.toString('base64')}`;
 }
 
+/**
+ * Resizes and compresses an image blob client-side (max 400x400, JPEG 0.82 -> ~25-50 KB)
+ * so 700+ student avatars stay well under Supabase's 1 GB free storage tier and don't spike browser RAM.
+ * Falls back to blobToBase64 in non-browser/test environments or if decoding fails.
+ */
+export async function compressAvatarBlob(
+  blob: Blob,
+  maxDimension = 400,
+  quality = 0.82
+): Promise<string> {
+  if (typeof document === 'undefined') {
+    return blobToBase64(blob);
+  }
+
+  try {
+    let sourceWidth = 0;
+    let sourceHeight = 0;
+    let drawSource: CanvasImageSource | null = null;
+    let cleanup: (() => void) | null = null;
+
+    if (typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(blob);
+      sourceWidth = bitmap.width;
+      sourceHeight = bitmap.height;
+      drawSource = bitmap;
+      cleanup = () => bitmap.close();
+    } else if (typeof Image !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const objUrl = URL.createObjectURL(blob);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image decode failed'));
+        el.src = objUrl;
+      });
+      sourceWidth = img.naturalWidth || img.width;
+      sourceHeight = img.naturalHeight || img.height;
+      drawSource = img;
+      cleanup = () => URL.revokeObjectURL(objUrl);
+    }
+
+    if (!drawSource || sourceWidth <= 0 || sourceHeight <= 0) {
+      cleanup?.();
+      return blobToBase64(blob);
+    }
+
+    const scale = Math.min(1, maxDimension / Math.max(sourceWidth, sourceHeight));
+    const targetWidth = Math.max(1, Math.round(sourceWidth * scale));
+    const targetHeight = Math.max(1, Math.round(sourceHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      cleanup?.();
+      return blobToBase64(blob);
+    }
+
+    // White backdrop prevents transparent PNGs from turning black in JPEG
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(drawSource, 0, 0, targetWidth, targetHeight);
+    cleanup?.();
+
+    const compressed = canvas.toDataURL('image/jpeg', quality);
+    if (compressed && compressed.startsWith('data:image/jpeg')) {
+      return compressed;
+    }
+    return blobToBase64(blob);
+  } catch {
+    return blobToBase64(blob);
+  }
+}
+
 const NAME_SUFFIX_TOKENS = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v', 'vi']);
 
 function normalizeTextTokens(raw: string): string[] {
@@ -323,9 +399,11 @@ export async function parsePhotoFiles(
 
     const candidateId = extractStudentIdFromFilename(name);
     const matched = findStudentMatch(candidateId, studentIdMap, rfidMap, existingStudents);
-    const base64Data = await blobToBase64(blob);
+    const base64Data = matched ? await compressAvatarBlob(blob) : '';
     const previewUrl = URL.createObjectURL(blob);
-    const mimeType = blob.type || getMimeTypeFromFilename(name);
+    const mimeType = matched && base64Data.startsWith('data:image/jpeg')
+      ? 'image/jpeg'
+      : blob.type || getMimeTypeFromFilename(name);
 
     let status: PhotoMatchStatus = 'unmatched';
     let errorReason: string | undefined = undefined;
