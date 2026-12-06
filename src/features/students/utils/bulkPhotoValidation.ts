@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { formatStudentName } from '../../../utils/formatters';
 
 export type PhotoMatchStatus = 'matched' | 'overwrite' | 'unmatched';
 
@@ -78,17 +79,187 @@ export async function blobToBase64(blob: Blob): Promise<string> {
   return `data:${mimeType};base64,${buffer.toString('base64')}`;
 }
 
+const NAME_SUFFIX_TOKENS = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v', 'vi']);
+
+function normalizeTextTokens(raw: string): string[] {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+}
+
+function stripCopySuffix(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s*\(\d+\)$/, '')
+    .replace(/[-_\s]copy$/i, '')
+    .trim();
+}
+
+function splitSuffix(tokens: string[]): { core: string[]; suffix: string | null } {
+  if (tokens.length >= 2 && NAME_SUFFIX_TOKENS.has(tokens[tokens.length - 1])) {
+    return { core: tokens.slice(0, -1), suffix: tokens[tokens.length - 1] };
+  }
+  return { core: tokens, suffix: null };
+}
+
+function startsWithTokens(haystack: string[], prefix: string[]): boolean {
+  if (prefix.length === 0 || haystack.length < prefix.length) return false;
+  return prefix.every((tok, idx) => haystack[idx] === tok);
+}
+
+function endsWithTokens(haystack: string[], suffix: string[]): boolean {
+  if (suffix.length === 0 || haystack.length < suffix.length) return false;
+  const offset = haystack.length - suffix.length;
+  return suffix.every((tok, idx) => haystack[offset + idx] === tok);
+}
+
+/**
+ * Matches a photo filename written as a student name against the student roster.
+ * Supports:
+ * - "Last, First Middle Initial." (e.g. "Corpuz, Hannah Mitz B.")
+ * - "Last, First Middle" (e.g. "Corpuz, Hannah Mitz Barrientos")
+ * - "Last, First" (e.g. "Corpuz, Hannah Mitz")
+ * - "First [Middle / Middle Initial] Last" (e.g. "Hannah Mitz B. Corpuz" or "Jan Matthew Vargas")
+ */
+export function findStudentByName(
+  rawCandidate: string,
+  existingStudents: MinimalStudentForMatching[]
+): MinimalStudentForMatching | undefined {
+  if (!rawCandidate || existingStudents.length === 0) return undefined;
+  const cleaned = stripCopySuffix(rawCandidate).replace(/\.+$/, '').trim();
+  if (!cleaned || /^\d[\d\s-]*$/.test(cleaned)) return undefined;
+
+  const preparedStudents = existingStudents
+    .filter((s) => Boolean(s.name && s.name.trim()))
+    .map((student) => {
+      const standardized = formatStudentName(student.name);
+      const rawTokens = normalizeTextTokens(standardized);
+      const { core, suffix } = splitSuffix(rawTokens);
+      // Also preserve suffix inside core tokens in case suffix sits before last name
+      // (e.g., "Jose Verano III Blancaflor" from "Blancaflor, Jose Verano Iii")
+      const withoutInternalSuffix = core.filter((t) => !NAME_SUFFIX_TOKENS.has(t));
+      const internalSuffix =
+        suffix ?? rawTokens.find((t) => NAME_SUFFIX_TOKENS.has(t)) ?? null;
+      return {
+        student,
+        fullKey: rawTokens.join(' '),
+        coreTokens: withoutInternalSuffix,
+        suffix: internalSuffix,
+      };
+    });
+
+  // Case 1: Comma-delimited "Last, First [Middle / Middle Initial] [Suffix]"
+  const commaIdx = cleaned.indexOf(',');
+  if (commaIdx > 0) {
+    const rawLast = cleaned.slice(0, commaIdx).trim();
+    const rawRest = cleaned.slice(commaIdx + 1).trim();
+    const lastParsed = splitSuffix(normalizeTextTokens(rawLast));
+    const restParsed = splitSuffix(normalizeTextTokens(rawRest));
+    const candidateSuffix = restParsed.suffix ?? lastParsed.suffix;
+    const lastTokens = lastParsed.core;
+    const restTokens = restParsed.core;
+
+    if (lastTokens.length === 0 || restTokens.length === 0) return undefined;
+
+    let firstTokens = restTokens;
+    let middleInitial: string | null = null;
+    if (restTokens.length >= 2 && restTokens[restTokens.length - 1].length === 1) {
+      middleInitial = restTokens[restTokens.length - 1];
+      firstTokens = restTokens.slice(0, -1);
+    }
+
+    const exactMatches: MinimalStudentForMatching[] = [];
+    const relaxedMatches: MinimalStudentForMatching[] = [];
+
+    for (const entry of preparedStudents) {
+      if (candidateSuffix && entry.suffix && candidateSuffix !== entry.suffix) continue;
+      if (!endsWithTokens(entry.coreTokens, lastTokens)) continue;
+
+      const beforeLast = entry.coreTokens.slice(0, entry.coreTokens.length - lastTokens.length);
+      if (beforeLast.length === 0) continue;
+
+      // Exact full first+middle match (e.g. "Corpuz, Hannah Mitz Barrientos")
+      if (
+        !middleInitial &&
+        beforeLast.length === restTokens.length &&
+        startsWithTokens(beforeLast, restTokens)
+      ) {
+        exactMatches.push(entry.student);
+        continue;
+      }
+
+      // First name prefix match + optional middle initial check (e.g. "Corpuz, Hannah Mitz B.")
+      if (startsWithTokens(beforeLast, firstTokens)) {
+        const middleTokens = beforeLast.slice(firstTokens.length);
+        if (middleInitial) {
+          if (middleTokens.length > 0 && middleTokens[0].startsWith(middleInitial)) {
+            exactMatches.push(entry.student);
+          } else if (middleTokens.length === 0) {
+            // Student record has no middle name stored; allow as relaxed unique fallback
+            relaxedMatches.push(entry.student);
+          }
+        } else {
+          relaxedMatches.push(entry.student);
+        }
+      }
+    }
+
+    if (exactMatches.length === 1) return exactMatches[0];
+    if (exactMatches.length === 0 && relaxedMatches.length === 1) return relaxedMatches[0];
+    return undefined;
+  }
+
+  // Case 2: Non-comma "First [Middle / Middle Initial] Last"
+  const candidateTokens = normalizeTextTokens(cleaned);
+  if (candidateTokens.length < 2) return undefined;
+  const candidateFullKey = candidateTokens.join(' ');
+
+  const directExact = preparedStudents.filter((e) => e.fullKey === candidateFullKey);
+  if (directExact.length === 1) return directExact[0].student;
+
+  // Support "Hannah Mitz B. Corpuz" where single-letter token precedes last name
+  const { core: candCore, suffix: candSuffix } = splitSuffix(candidateTokens);
+  const candCoreNoSuffix = candCore.filter((t) => !NAME_SUFFIX_TOKENS.has(t));
+  if (candCoreNoSuffix.length >= 2) {
+    const singleIdx = candCoreNoSuffix.findIndex((t, idx) => idx > 0 && idx < candCoreNoSuffix.length - 1 && t.length === 1);
+    if (singleIdx > 0) {
+      const firstPart = candCoreNoSuffix.slice(0, singleIdx);
+      const midInit = candCoreNoSuffix[singleIdx];
+      const lastPart = candCoreNoSuffix.slice(singleIdx + 1);
+      const matches = preparedStudents.filter((entry) => {
+        if (candSuffix && entry.suffix && candSuffix !== entry.suffix) return false;
+        if (!startsWithTokens(entry.coreTokens, firstPart) || !endsWithTokens(entry.coreTokens, lastPart)) {
+          return false;
+        }
+        const mid = entry.coreTokens.slice(firstPart.length, entry.coreTokens.length - lastPart.length);
+        return mid.length > 0 && mid[0].startsWith(midInit);
+      });
+      if (matches.length === 1) return matches[0].student;
+    }
+  }
+
+  return undefined;
+}
+
 /**
  * Attempt to find a student in lookup maps with fallback strategies:
  * 1. Exact match (case-insensitive) on student_id
  * 2. Exact match (case-insensitive) on rfid_uid
  * 3. Stripping OS copy suffixes: " (1)", " (2)", "_copy", "-copy"
  * 4. Stripping common "ID-" or "ID_" or "STUDENT-" prefixes
+ * 5. Student name match ("Last, First M." / "First Middle Last")
  */
 export function findStudentMatch(
   candidateId: string,
   studentIdMap: Map<string, MinimalStudentForMatching>,
-  rfidMap: Map<string, MinimalStudentForMatching>
+  rfidMap: Map<string, MinimalStudentForMatching>,
+  existingStudents?: MinimalStudentForMatching[]
 ): MinimalStudentForMatching | undefined {
   if (!candidateId) return undefined;
   const lower = candidateId.toLowerCase().trim();
@@ -114,6 +285,12 @@ export function findStudentMatch(
   if (strippedPrefix && strippedPrefix !== lower) {
     const prefixMatch = studentIdMap.get(strippedPrefix) || rfidMap.get(strippedPrefix);
     if (prefixMatch) return prefixMatch;
+  }
+
+  // 5. Fallback: Match by student name (e.g. "Corpuz, Hannah Mitz B." or "Hannah Mitz B. Corpuz")
+  if (existingStudents && existingStudents.length > 0) {
+    const nameMatch = findStudentByName(candidateId, existingStudents);
+    if (nameMatch) return nameMatch;
   }
 
   return undefined;
@@ -145,7 +322,7 @@ export async function parsePhotoFiles(
     if (!SUPPORTED_EXTENSIONS.test(name)) continue;
 
     const candidateId = extractStudentIdFromFilename(name);
-    const matched = findStudentMatch(candidateId, studentIdMap, rfidMap);
+    const matched = findStudentMatch(candidateId, studentIdMap, rfidMap, existingStudents);
     const base64Data = await blobToBase64(blob);
     const previewUrl = URL.createObjectURL(blob);
     const mimeType = blob.type || getMimeTypeFromFilename(name);
@@ -162,7 +339,9 @@ export async function parsePhotoFiles(
     } else {
       status = 'unmatched';
       errorReason = candidateId
-        ? `No student found with ID "${candidateId}"`
+        ? /[a-zA-Z]/.test(candidateId) && !/^(?:id|student|bsit|cs)[-_#\s]/i.test(candidateId)
+          ? `No student found matching "${candidateId}"`
+          : `No student found with ID "${candidateId}"`
         : 'Filename does not contain a valid student ID';
     }
 
