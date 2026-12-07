@@ -24,6 +24,7 @@ import {
   Radio,
   Loader2,
   Camera,
+  Crop,
   Zap,
   Trash2,
   KeyRound,
@@ -149,11 +150,39 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
     reader.readAsDataURL(file);
   };
 
+  const [isLoadingExistingForCrop, setIsLoadingExistingForCrop] = useState(false);
+
+  const handleRecropExistingPhoto = async () => {
+    if (!currentStudent?.avatar_url || isUploadingPhoto || isLoadingExistingForCrop || isArchived) return;
+    setIsLoadingExistingForCrop(true);
+    try {
+      const response = await fetch(currentStudent.avatar_url, { mode: 'cors' });
+      if (!response.ok) throw new Error('Could not load current photo.');
+      const blob = await response.blob();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') resolve(reader.result);
+          else reject(new Error('Failed to read image data.'));
+        };
+        reader.onerror = () => reject(new Error('Failed to read image data.'));
+        reader.readAsDataURL(blob);
+      });
+      setRawImageForCrop(dataUrl);
+      setIsCropModalOpen(true);
+    } catch {
+      toast.error('Could not open photo for cropping. Try uploading a new photo.');
+    } finally {
+      setIsLoadingExistingForCrop(false);
+    }
+  };
+
   const handleConfirmCrop = async (croppedBase64: string) => {
     if (!onUploadAvatar || !currentStudent) return;
     setIsUploadingPhoto(true);
     try {
       const newUrl = await onUploadAvatar(currentStudent.id, croppedBase64);
+      setLocalStudent((prev) => (prev ? { ...prev, avatar_url: newUrl } : prev));
       activeStudentRef.current = {
         ...currentStudent,
         avatar_url: newUrl,
@@ -876,24 +905,49 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
             {currentStudent.avatar_url ? (
               <div className="flex flex-col items-center">
                 <div className="relative group/avatar">
-                <img
-                  src={currentStudent.avatar_url}
-                  alt={currentStudent.name}
-                  className="h-32 w-32 rounded-full object-cover border-4 border-white shadow-[0_12px_28px_rgba(147,51,234,0.3)] select-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploadingPhoto || isArchived}
-                  title="Change profile picture"
-                  className="absolute bottom-1 right-1 flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#7C27BD] hover:bg-purple-50 shadow-md border border-purple-200/80 transition-all hover:scale-105 active:scale-95 cursor-pointer disabled:opacity-50"
-                >
-                  {isUploadingPhoto ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-[#7C27BD]" />
-                  ) : (
-                    <Camera className="h-4 w-4 text-[#7C27BD]" />
-                  )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRecropExistingPhoto()}
+                    disabled={isUploadingPhoto || isLoadingExistingForCrop || isArchived}
+                    title={isArchived ? undefined : 'Click to crop or align photo'}
+                    className={`relative block h-32 w-32 rounded-full overflow-hidden border-4 border-white shadow-[0_12px_28px_rgba(147,51,234,0.3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                      isArchived ? 'cursor-default' : 'cursor-pointer'
+                    }`}
+                  >
+                    <img
+                      src={currentStudent.avatar_url}
+                      alt={currentStudent.name}
+                      className="h-full w-full object-cover select-none transition-transform duration-200 group-hover/avatar:scale-105"
+                    />
+                    {!isArchived && (
+                      <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-950/45 text-white opacity-0 transition-opacity duration-150 group-hover/avatar:opacity-100">
+                        {isLoadingExistingForCrop ? (
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                        ) : (
+                          <>
+                            <Crop className="h-5 w-5" />
+                            <span className="text-[11px] font-bold tracking-wide">Crop / Align</span>
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      fileInputRef.current?.click();
+                    }}
+                    disabled={isUploadingPhoto || isArchived}
+                    title="Upload a new profile picture"
+                    className="absolute bottom-1 right-1 flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#7C27BD] hover:bg-purple-50 shadow-md border border-purple-200/80 transition-all hover:scale-105 active:scale-95 cursor-pointer disabled:opacity-50"
+                  >
+                    {isUploadingPhoto ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-[#7C27BD]" />
+                    ) : (
+                      <Camera className="h-4 w-4 text-[#7C27BD]" />
+                    )}
+                  </button>
                 </div>
                 <button type="button" onClick={() => void handleRemovePhoto()} disabled={isUploadingPhoto || isArchived} className="mt-3 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-rose-700 shadow-sm transition-colors hover:bg-rose-50 disabled:opacity-50">Remove photo</button>
               </div>
