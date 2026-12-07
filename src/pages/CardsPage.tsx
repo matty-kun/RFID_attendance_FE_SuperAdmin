@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, ArrowUpDown, Check, CheckCircle2, ChevronDown, CircleAlert, Clock, CreditCard, ExternalLink, FileText, Filter, Loader2, Pencil, Radio, RotateCcw, Search, ShieldAlert, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowUpDown, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleAlert, Clock, CreditCard, ExternalLink, FileText, Filter, Loader2, Pencil, Radio, RotateCcw, Search, ShieldAlert, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { compareCardNumbers } from '../utils/cardSort';
 import { formatYearLevel } from '../utils/formatters';
@@ -30,7 +30,41 @@ import hawiTrash from '../assets/illustrations/Hawi Trash Can.png';
 type Status = 'available' | 'issued' | 'lost' | 'damaged' | 'archived';
 type Assignment = { id: string; student_id: string | null; student_number: string; student_name: string; issued_at: string; ended_at: string | null; end_reason: string | null; avatar_url?: string | null; course?: string | null; year_level?: number | null };
 type Card = { id: string; uid: string; card_number: string; status: Status; created_at: string; holder: Assignment | null };
-type CardSummary = { available: number; issued: number; lost_or_damaged: number };
+type CardSummary = {
+  available: number;
+  issued: number;
+  lost: number;
+  damaged: number;
+  lost_or_damaged: number;
+  archived: number;
+  total: number;
+};
+type CardSummaryResponse = {
+  available: number;
+  issued: number;
+  lost?: number;
+  damaged?: number;
+  lost_or_damaged: number;
+  archived?: number;
+  total?: number;
+};
+type PageSize = 25 | 50 | 100;
+const PAGE_SIZE_OPTIONS: PageSize[] = [25, 50, 100];
+
+function buildPaginationItems(currentPage: number, totalPages: number): (number | 'ellipsis-left' | 'ellipsis-right')[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+  const items: (number | 'ellipsis-left' | 'ellipsis-right')[] = [1];
+  const windowStart = Math.max(2, currentPage - 1);
+  const windowEnd = Math.min(totalPages - 1, currentPage + 1);
+
+  if (windowStart > 2) items.push('ellipsis-left');
+  for (let p = windowStart; p <= windowEnd; p++) items.push(p);
+  if (windowEnd < totalPages - 1) items.push('ellipsis-right');
+  items.push(totalPages);
+  return items;
+}
 type Event = { id: string; action: string; student_name: string | null; student_number: string | null; created_at: string; note: string | null; actor?: { name: string } | null };
 type CardScan = {
   id: string;
@@ -80,6 +114,8 @@ export function CardsPage() {
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<CardSummary | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(25);
+  const [pageJump, setPageJump] = useState('');
   const [status, setStatus] = useState<Status | 'all'>('all');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -273,7 +309,7 @@ export function CardsPage() {
     if (showLoading) setLoading(true);
     try {
       const result = await request.get<{ cards: Card[]; total: number }>(
-        `/cards?page=${page}&limit=25&status=${status}&q=${encodeURIComponent(search)}&sortBy=${sortField}&order=${sortDirection}`
+        `/cards?page=${page}&limit=${pageSize}&status=${status}&q=${encodeURIComponent(search)}&sortBy=${sortField}&order=${sortDirection}`
       );
       // In-memory natural numeric sort to guarantee perfect 001-999 least-to-greatest order
       const sortedCards = [...(result.cards || [])].sort((a, b) => {
@@ -296,7 +332,7 @@ export function CardsPage() {
     } finally {
       if (showLoading) setLoading(false);
     }
-  }, [page, status, search, sortField, sortDirection]);
+  }, [page, pageSize, status, search, sortField, sortDirection]);
   useEffect(() => { void load(); }, [load]);
 
   const toggleCardNumberSort = () => {
@@ -309,8 +345,45 @@ export function CardsPage() {
     setPage(1);
   };
   const loadSummary = useCallback(async () => {
-    try { setSummary(await request.get<CardSummary>('/cards/summary')); }
-    catch (e) { showToast(message(e), 'error'); }
+    try {
+      const raw = await request.get<CardSummaryResponse>('/cards/summary');
+      if (
+        typeof raw.lost === 'number' &&
+        typeof raw.damaged === 'number' &&
+        typeof raw.archived === 'number'
+      ) {
+        setSummary({
+          available: raw.available,
+          issued: raw.issued,
+          lost: raw.lost,
+          damaged: raw.damaged,
+          lost_or_damaged: raw.lost_or_damaged,
+          archived: raw.archived,
+          total: raw.total ?? raw.available + raw.issued + raw.lost + raw.damaged + raw.archived,
+        });
+        return;
+      }
+
+      const [lostRes, damagedRes, archivedRes] = await Promise.all([
+        request.get<{ total: number }>('/cards?page=1&limit=1&status=lost'),
+        request.get<{ total: number }>('/cards?page=1&limit=1&status=damaged'),
+        request.get<{ total: number }>('/cards?page=1&limit=1&status=archived'),
+      ]);
+      const lost = lostRes.total ?? 0;
+      const damaged = damagedRes.total ?? 0;
+      const archived = archivedRes.total ?? 0;
+      setSummary({
+        available: raw.available,
+        issued: raw.issued,
+        lost,
+        damaged,
+        lost_or_damaged: lost + damaged,
+        archived,
+        total: raw.available + raw.issued + lost + damaged + archived,
+      });
+    } catch (e) {
+      showToast(message(e), 'error');
+    }
   }, [showToast]);
   useEffect(() => { void loadSummary(); }, [loadSummary]);
 
@@ -508,10 +581,50 @@ export function CardsPage() {
         />
       </div>
     </div>
-    <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-[#E5E0EB] bg-white sm:grid-cols-3" aria-label="Card inventory summary">
-      <div className="px-5 py-4 sm:border-r sm:border-[#E5E0EB]"><p className="text-xs text-[#756883]">Available cards</p><p className="mt-1 text-2xl font-extrabold">{summary?.available ?? '—'}</p><p className="mt-0.5 text-xs text-[#A59AAB]">Ready to issue</p></div>
-      <div className="border-t border-[#E5E0EB] px-5 py-4 sm:border-r sm:border-t-0"><p className="text-xs text-[#756883]">Issued cards</p><p className="mt-1 text-2xl font-extrabold text-[#7026B7]">{summary?.issued ?? '—'}</p><p className="mt-0.5 text-xs text-[#A59AAB]">Currently with students</p></div>
-      <div className="border-t border-[#E5E0EB] px-5 py-4 sm:border-t-0"><p className="text-xs text-[#756883]">Lost or damaged</p><p className="mt-1 text-2xl font-extrabold text-[#C24139]">{summary?.lost_or_damaged ?? '—'}</p><p className="mt-0.5 text-xs text-[#A59AAB]">Unavailable for issue</p></div>
+    <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-[#E5E0EB] bg-white sm:grid-cols-3 lg:grid-cols-5" aria-label="Card inventory summary">
+      {[
+        { key: 'available' as Status, label: 'Available', count: summary?.available, sub: 'Ready to issue', color: 'text-[#087A3A]' },
+        { key: 'issued' as Status, label: 'Issued', count: summary?.issued, sub: 'With students', color: 'text-[#7026B7]' },
+        { key: 'lost' as Status, label: 'Lost', count: summary?.lost, sub: 'Reported missing', color: 'text-[#CE2333]' },
+        { key: 'damaged' as Status, label: 'Damaged', count: summary?.damaged, sub: 'Needs replacement', color: 'text-[#9A5900]' },
+        { key: 'archived' as Status, label: 'Archived', count: summary?.archived, sub: 'Retired cards', color: 'text-[#756883]' },
+      ].map((item, idx) => {
+        const isActive = status === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => {
+              setStatus((prev) => (prev === item.key ? 'all' : item.key));
+              setPage(1);
+            }}
+            aria-pressed={isActive}
+            className={cn(
+              'relative px-5 py-4 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#7026B7]',
+              idx > 0 && 'border-t border-[#E5E0EB] lg:border-l lg:border-t-0',
+              idx === 1 && 'border-l border-t-0 sm:border-l',
+              idx === 2 && 'sm:border-l sm:border-t-0',
+              idx === 3 && 'border-l sm:border-l-0 lg:border-l',
+              idx === 4 && 'col-span-2 sm:col-span-2 sm:border-l lg:col-span-1',
+              isActive ? 'bg-[#FAF6FE]' : 'hover:bg-[#FCFBFD]',
+            )}
+          >
+            {isActive && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7026B7]" />}
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-[#756883]">{item.label}</p>
+              {isActive && (
+                <span className="rounded-full bg-[#F2E9FC] px-1.5 py-0.5 text-[10px] font-bold text-[#7026B7]">
+                  Filtered
+                </span>
+              )}
+            </div>
+            <p className={cn('mt-1 text-2xl font-extrabold tabular-nums', item.color)}>
+              {item.count !== undefined ? item.count.toLocaleString() : '—'}
+            </p>
+            <p className="mt-0.5 text-xs text-[#A59AAB]">{item.sub}</p>
+          </button>
+        );
+      })}
     </div>
     <div className="flex flex-wrap items-center gap-2">
       <label className="flex h-10 min-w-[230px] flex-1 items-center gap-2 rounded-xl border border-[#E5E0EB] bg-white px-3 focus-within:border-[#7026B7] focus-within:ring-4 focus-within:ring-purple-100 sm:max-w-[320px]"><Search className="h-4 w-4 text-[#756883]" /><input aria-label="Search card number or UID" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search card number or UID" className="w-full bg-transparent text-xs outline-none placeholder:text-[#A59AAB]" /></label>
@@ -710,7 +823,153 @@ export function CardsPage() {
                     </td><td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 font-bold capitalize ${statusStyle[card.status]}`}>{card.status}</span></td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E9FC] text-[10px] font-bold text-[#7026B7] group-hover:scale-105 transition-transform">{formatStudentName(card.holder.student_name).split(' ').map(part => part[0]).slice(0, 2).join('')}</span>}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{formatStudentName(card.holder.student_name)}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right"><button type="button" onClick={(e) => { e.stopPropagation(); void openDetail(card); }} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-700 shadow-2xs transition-all hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 cursor-pointer">View History →</button></td></tr>); })}</tbody></table>}
     </div>
     </div>
-    {total > 25 && <div className="flex items-center justify-end gap-2 text-xs"><Button variant="secondary" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page} of {Math.ceil(total / 25)}</span><Button variant="secondary" size="sm" disabled={page * 25 >= total} onClick={() => setPage(page + 1)}>Next</Button></div>}
+    {!loading && (() => {
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
+      const rangeEnd = Math.min(page * pageSize, total);
+      const pageItems = buildPaginationItems(page, totalPages);
+      const submitPageJump = () => {
+        const parsed = Number.parseInt(pageJump, 10);
+        if (!Number.isNaN(parsed)) {
+          setPage(Math.min(totalPages, Math.max(1, parsed)));
+        }
+        setPageJump('');
+      };
+      const navBtnClass =
+        'inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-[#E5E0EB] bg-white px-2 text-xs font-semibold text-[#24133F] transition-colors hover:border-[#C9B3E8] hover:bg-[#FAF6FE] hover:text-[#7026B7] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer';
+
+      return (
+        <div
+          aria-label="Card table pagination"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E0EB] bg-white px-4 py-2.5 text-xs text-[#756883]"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="tabular-nums">
+              {total === 0 ? (
+                'Showing 0 cards'
+              ) : (
+                <>
+                  Showing <span className="font-bold text-[#24133F]">{rangeStart.toLocaleString()}–{rangeEnd.toLocaleString()}</span> of{' '}
+                  <span className="font-bold text-[#24133F]">{total.toLocaleString()}</span> {total === 1 ? 'card' : 'cards'}
+                </>
+              )}
+            </span>
+            <label className="inline-flex items-center gap-1.5 text-[#756883]">
+              <span>Rows</span>
+              <select
+                aria-label="Cards per page"
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value) as PageSize);
+                  setPage(1);
+                }}
+                className="h-8 rounded-lg border border-[#E5E0EB] bg-white px-2 text-xs font-semibold text-[#24133F] outline-none transition-colors focus:border-[#7026B7] cursor-pointer"
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {totalPages > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="First page"
+                title="First page"
+                disabled={page === 1}
+                onClick={() => setPage(1)}
+                className={navBtnClass}
+              >
+                <ChevronsLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Previous page"
+                disabled={page === 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className={navBtnClass}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline ml-0.5">Prev</span>
+              </button>
+
+              <div className="flex items-center gap-1">
+                {pageItems.map((item) =>
+                  typeof item === 'number' ? (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-current={item === page ? 'page' : undefined}
+                      onClick={() => setPage(item)}
+                      className={cn(
+                        'inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-xs font-semibold tabular-nums transition-colors cursor-pointer',
+                        item === page
+                          ? 'border-[#7026B7] bg-[#7026B7] text-white'
+                          : 'border-[#E5E0EB] bg-white text-[#24133F] hover:border-[#C9B3E8] hover:bg-[#FAF6FE] hover:text-[#7026B7]',
+                      )}
+                    >
+                      {item}
+                    </button>
+                  ) : (
+                    <span key={item} aria-hidden="true" className="px-1 text-[#A59AAB] select-none">
+                      …
+                    </span>
+                  )
+                )}
+              </div>
+
+              <button
+                type="button"
+                aria-label="Next page"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className={navBtnClass}
+              >
+                <span className="hidden sm:inline mr-0.5">Next</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Last page"
+                title="Last page"
+                disabled={page >= totalPages}
+                onClick={() => setPage(totalPages)}
+                className={navBtnClass}
+              >
+                <ChevronsRight className="h-3.5 w-3.5" />
+              </button>
+
+              {totalPages > 5 && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submitPageJump();
+                  }}
+                  className="ml-1 inline-flex items-center gap-1.5"
+                >
+                  <label htmlFor="cards-page-jump" className="sr-only">Go to page</label>
+                  <input
+                    id="cards-page-jump"
+                    type="number"
+                    min={1}
+                    max={totalPages}
+                    value={pageJump}
+                    onChange={(e) => setPageJump(e.target.value)}
+                    placeholder={`1–${totalPages}`}
+                    className="h-8 w-16 rounded-lg border border-[#E5E0EB] bg-white px-2 text-center text-xs font-semibold text-[#24133F] tabular-nums outline-none transition-colors placeholder:font-normal placeholder:text-[#A59AAB] focus:border-[#7026B7]"
+                  />
+                  <button type="submit" className={navBtnClass}>
+                    Go
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    })()}
     <Drawer isOpen={Boolean(selectedCard)} onClose={closeDetail} title={selectedCard?.card_number ?? 'Card history'} maxWidth="2xl" hideHeader noPadding>
       {detail && <div className="min-h-full bg-white text-xs text-[#24133F]"><div className="bg-gradient-to-b from-[#9333EA] via-[#C084FC] via-[#F3E8FF] to-white px-7 pb-10 pt-6"><div className="flex items-start justify-between">
           {!isEditingCardNumber ? (
