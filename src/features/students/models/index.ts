@@ -8,6 +8,8 @@ export interface StudentRecord {
   year_level?: number | null;
   rfid_uid?: string | null;
   card_number?: string | null;
+  card_id?: string | null;
+  card_claimed_at?: string | null;
   avatar_url?: string | null;
   created_at: string;
   updated_at?: string;
@@ -45,6 +47,8 @@ export interface UpdateStudentPayload {
   year_level?: number | null;
   rfid_uid?: string | null;
   card_number?: string | null;
+  card_id?: string | null;
+  card_claimed_at?: string | null;
   avatar_url?: string | null;
   password?: string;
 }
