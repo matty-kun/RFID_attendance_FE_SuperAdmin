@@ -101,6 +101,7 @@ export const StudentsView: React.FC = () => {
     return () => { active = false; };
   }, []);
   const [courseFilter, setCourseFilter] = useState('all');
+  const [cardStatusFilter, setCardStatusFilter] = useState<'all' | 'with_card' | 'claimed' | 'unclaimed' | 'without_card'>('all');
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [pendingBulkAction, setPendingBulkAction] = useState<BulkStudentAction | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -112,7 +113,7 @@ export const StudentsView: React.FC = () => {
   useEffect(() => {
     setSelectedStudentIds([]);
     setBulkFailures([]);
-  }, [page, studentTab, courseFilter, searchQuery]);
+  }, [page, studentTab, courseFilter, cardStatusFilter, searchQuery]);
 
   // Split students into active and archived cohorts
   const activeStudents = useMemo(
@@ -151,6 +152,10 @@ export const StudentsView: React.FC = () => {
     return currentCohort.filter((student) => {
       const matchesCourse = courseFilter === 'all' || areCoursesEqual(student.course, courseFilter);
       if (!matchesCourse) return false;
+      if (cardStatusFilter === 'with_card' && !student.rfid_uid) return false;
+      if (cardStatusFilter === 'claimed' && (!student.rfid_uid || !student.card_claimed_at)) return false;
+      if (cardStatusFilter === 'unclaimed' && (!student.rfid_uid || Boolean(student.card_claimed_at))) return false;
+      if (cardStatusFilter === 'without_card' && Boolean(student.rfid_uid)) return false;
       if (!q) return true;
       const nameMatch = student.name.toLowerCase().includes(q);
       const idMatch = student.student_id.toLowerCase().includes(q);
@@ -159,7 +164,7 @@ export const StudentsView: React.FC = () => {
       const emailMatch = student.email ? student.email.toLowerCase().includes(q) : false;
       return nameMatch || idMatch || rfidMatch || cardNumMatch || emailMatch;
     });
-  }, [currentCohort, courseFilter, searchQuery]);
+  }, [currentCohort, courseFilter, cardStatusFilter, searchQuery]);
   const PAGE_SIZE = 25;
   const totalFiltered = visibleStudents.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
@@ -228,17 +233,49 @@ export const StudentsView: React.FC = () => {
       </div>
 
       {/* KPI Headline Metrics */}
-      <div className="rounded-2xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-        <div className="p-4 sm:p-5">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+        <button
+          type="button"
+          onClick={() => {
+            setStudentTab('active');
+            setCardStatusFilter('all');
+            setPage(1);
+          }}
+          aria-pressed={studentTab === 'active' && cardStatusFilter === 'all'}
+          className={`relative p-4 sm:p-5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#7026B7] ${
+            studentTab === 'active' && cardStatusFilter === 'all' ? 'bg-[#FAF6FE]' : 'hover:bg-[#FCFBFD]'
+          }`}
+        >
+          {studentTab === 'active' && cardStatusFilter === 'all' && (
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7026B7]" />
+          )}
           <p className="text-xs font-medium text-slate-500">Active students</p>
           <p className="text-2xl font-bold tracking-tight text-slate-900 mt-1 tabular-nums">
             {isLoading && students.length === 0 ? '—' : studentStats.active.toLocaleString()}
           </p>
           <p className="text-[11px] text-slate-400 mt-0.5">Total students currently enrolled</p>
-        </div>
+        </button>
 
-        <div className="p-4 sm:p-5 flex items-center justify-between gap-2">
-          <div className="min-w-0">
+        <div
+          className={`relative p-4 sm:p-5 flex items-center justify-between gap-2 transition-colors ${
+            cardStatusFilter === 'with_card' || cardStatusFilter === 'claimed' || cardStatusFilter === 'unclaimed'
+              ? 'bg-[#FAF6FE]'
+              : 'hover:bg-[#FCFBFD]'
+          }`}
+        >
+          {(cardStatusFilter === 'with_card' || cardStatusFilter === 'claimed' || cardStatusFilter === 'unclaimed') && (
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7026B7]" />
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setStudentTab('active');
+              setCardStatusFilter((prev) => (prev === 'with_card' ? 'all' : 'with_card'));
+              setPage(1);
+            }}
+            aria-pressed={cardStatusFilter === 'with_card'}
+            className="min-w-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7026B7] rounded-md"
+          >
             <p className="text-xs font-medium text-slate-500">Students with cards</p>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="text-2xl font-bold tracking-tight text-emerald-600 tabular-nums">
@@ -249,21 +286,66 @@ export const StudentsView: React.FC = () => {
               </span>
             </div>
             <p className="text-[11px] text-slate-400 mt-0.5">Ready to tap in for attendance</p>
-          </div>
+          </button>
           {studentTab === 'active' && !isLoading && (claimedCardCount > 0 || unclaimedCardCount > 0) && (
             <div className="flex shrink-0 flex-col items-end gap-1.5">
-              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums">
+              <button
+                type="button"
+                onClick={() => {
+                  setStudentTab('active');
+                  setCardStatusFilter((prev) => (prev === 'claimed' ? 'all' : 'claimed'));
+                  setPage(1);
+                }}
+                className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer ${
+                  cardStatusFilter === 'claimed'
+                    ? 'border-emerald-500 bg-emerald-600 text-white'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                }`}
+              >
                 {claimedCardCount.toLocaleString()} Claimed
-              </span>
-              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 tabular-nums">
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStudentTab('active');
+                  setCardStatusFilter((prev) => (prev === 'unclaimed' ? 'all' : 'unclaimed'));
+                  setPage(1);
+                }}
+                className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer ${
+                  cardStatusFilter === 'unclaimed'
+                    ? 'border-amber-500 bg-amber-600 text-white'
+                    : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
                 {unclaimedCardCount.toLocaleString()} Not claimed
-              </span>
+              </button>
             </div>
           )}
         </div>
 
-        <div className="p-4 sm:p-5">
-          <p className="text-xs font-medium text-slate-500">Students without cards</p>
+        <button
+          type="button"
+          onClick={() => {
+            setStudentTab('active');
+            setCardStatusFilter((prev) => (prev === 'without_card' ? 'all' : 'without_card'));
+            setPage(1);
+          }}
+          aria-pressed={cardStatusFilter === 'without_card'}
+          className={`relative p-4 sm:p-5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#7026B7] ${
+            cardStatusFilter === 'without_card' ? 'bg-[#FAF6FE]' : 'hover:bg-[#FCFBFD]'
+          }`}
+        >
+          {cardStatusFilter === 'without_card' && (
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7026B7]" />
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-500">Students without cards</p>
+            {cardStatusFilter === 'without_card' && (
+              <span className="rounded-full bg-[#F2E9FC] px-1.5 py-0.5 text-[10px] font-bold text-[#7026B7]">
+                Filtered
+              </span>
+            )}
+          </div>
           <div className="flex items-baseline gap-2 mt-1">
             <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
               {isLoading && students.length === 0 ? '—' : studentStats.without_cards.toLocaleString()}
@@ -275,7 +357,7 @@ export const StudentsView: React.FC = () => {
           <p className="text-[11px] text-slate-400 mt-0.5">
             {studentStats.without_cards === 0 ? 'Every student has a card' : 'Needs an RFID card to tap in'}
           </p>
-        </div>
+        </button>
       </div>
 
       {/* Main Section */}
