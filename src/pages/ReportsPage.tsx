@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, Calendar, CalendarDays, Clock, GraduationCap, MapPin, Search, UserRound } from 'lucide-react';
+import { ArrowRightLeft, Calendar, CalendarDays, Clock, GraduationCap, MapPin, Search } from 'lucide-react';
+import { DefaultAvatar } from '../components/common/DefaultAvatar';
 import { toast } from '../context';
 import { Dropdown } from '../components/common/Dropdown';
 import { ExportButton, type ExportFormat } from '../components/common/ExportButton';
@@ -1395,11 +1396,7 @@ export function ReportsPage() {
                           }
                           className="flex items-center gap-2.5 text-left cursor-pointer group"
                         >
-                          <div
-                            className={`w-7 h-7 rounded-full ${record.avatarBg} ${record.avatarColor} font-bold text-xs flex items-center justify-center shrink-0`}
-                          >
-                            <UserRound className="h-3.5 w-3.5" />
-                          </div>
+                          <DefaultAvatar className="h-7 w-7" />
                           <span className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
                             {record.name}
                           </span>
@@ -1470,7 +1467,7 @@ export function ReportsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1EEF4]">
-                  {pagedPresentStudents.map((item, idx) => (
+                  {pagedPresentStudents.map((item) => (
                     <tr key={item.student.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-3 py-3 font-medium whitespace-nowrap">
                         <button
@@ -1478,11 +1475,7 @@ export function ReportsPage() {
                           onClick={() => setSelectedStudentForProfile(item.student)}
                           className="flex items-center gap-2.5 text-left cursor-pointer group"
                         >
-                          <div
-                            className={`w-7 h-7 rounded-full ${idx % 2 ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'} flex items-center justify-center shrink-0`}
-                          >
-                            <UserRound className="h-3.5 w-3.5" />
-                          </div>
+                          <DefaultAvatar className="h-7 w-7" />
                           <div>
                             <div className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
                               {item.student.name}
@@ -1541,7 +1534,7 @@ export function ReportsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1EEF4]">
-                  {pagedAbsentStudents.map((st, idx) => (
+                  {pagedAbsentStudents.map((st) => (
                     <tr key={st.id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-3 py-3 font-medium whitespace-nowrap">
                         <button
@@ -1549,11 +1542,7 @@ export function ReportsPage() {
                           onClick={() => setSelectedStudentForProfile(st)}
                           className="flex items-center gap-2.5 text-left cursor-pointer group"
                         >
-                          <div
-                            className={`w-7 h-7 rounded-full ${idx % 2 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'} flex items-center justify-center shrink-0`}
-                          >
-                            <UserRound className="h-3.5 w-3.5" />
-                          </div>
+                          <DefaultAvatar className="h-7 w-7" />
                           <div>
                             <div className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
                               {st.name}

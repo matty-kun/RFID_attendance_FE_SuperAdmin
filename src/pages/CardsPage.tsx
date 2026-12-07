@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, ArrowUpDown, Check, CheckCircle2, ChevronDown, CircleAlert, Clock, CreditCard, ExternalLink, FileText, Filter, Loader2, Pencil, Radio, RotateCcw, Search, ShieldAlert, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowUpDown, Check, CheckCircle2, ChevronDown, CircleAlert, Clock, CreditCard, ExternalLink, FileText, Filter, Loader2, Pencil, Radio, RotateCcw, Search, ShieldAlert, ShieldCheck, Trash2, X } from 'lucide-react';
+import { DefaultAvatar } from '../components/common/DefaultAvatar';
 import { cn } from '../utils/cn';
 import { compareCardNumbers } from '../utils/cardSort';
 import { formatYearLevel } from '../utils/formatters';
@@ -971,7 +972,7 @@ export function CardsPage() {
                           )
                         )}
                       </div>
-                    </td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E9FC] text-[#7026B7] group-hover:scale-105 transition-transform"><UserRound className="h-4 w-4" /></span>}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{formatStudentName(card.holder.student_name)}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right">
+                    </td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <DefaultAvatar className="h-8 w-8 group-hover:scale-105 transition-transform" />}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{formatStudentName(card.holder.student_name)}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
                         {card.status === 'issued' && card.holder && !card.holder.claimed_at && (
                           <button
@@ -1195,9 +1196,7 @@ export function CardsPage() {
                               className="h-11 w-11 shrink-0 rounded-full object-cover border border-slate-200"
                             />
                           ) : (
-                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F2E9FC] border border-[#E9DCFA]">
-                              <UserRound className="h-5 w-5 text-[#7026B7]" />
-                            </span>
+                            <DefaultAvatar className="h-11 w-11" />
                           )}
 
                           <div className="min-w-0 flex-1">
@@ -1864,9 +1863,7 @@ export function CardsPage() {
                         className="h-10 w-10 rounded-full object-cover shrink-0 ring-2 ring-purple-200"
                       />
                     ) : (
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#7026B7] text-white">
-                        <UserRound className="h-5 w-5" />
-                      </span>
+                      <DefaultAvatar className="h-10 w-10 ring-2 ring-purple-200" />
                     )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -1945,9 +1942,7 @@ export function CardsPage() {
                             {s.avatar_url ? (
                               <img src={s.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover shrink-0" />
                             ) : (
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F2E9FC] text-[#7026B7] group-hover:scale-105 transition-transform">
-                                <UserRound className="h-4 w-4" />
-                              </span>
+                              <DefaultAvatar className="h-8 w-8 group-hover:scale-105 transition-transform" />
                             )}
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-[#24133F] truncate group-hover:text-[#7026B7] transition-colors">
