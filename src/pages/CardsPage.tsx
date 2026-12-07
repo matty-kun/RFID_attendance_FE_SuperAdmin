@@ -685,7 +685,7 @@ export function CardsPage() {
           const claimedCount = summary?.claimed ?? 0;
           const unclaimedCount = summary?.unclaimed ?? Math.max(0, (summary?.issued ?? 0) - claimedCount);
           return (
-            <div key={item.key} className={cellClasses}>
+            <div key={item.key} className={cn(cellClasses, 'flex items-center justify-between gap-2')}>
               {isActive && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7026B7]" />}
               <button
                 type="button"
@@ -699,21 +699,15 @@ export function CardsPage() {
                   setPage(1);
                 }}
                 aria-pressed={status === 'issued' && claimFilter === 'all'}
-                className="w-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7026B7] rounded-md"
+                className="min-w-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7026B7] rounded-md"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-[#756883]">{item.label}</p>
-                  {isActive && (
-                    <span className="rounded-full bg-[#F2E9FC] px-1.5 py-0.5 text-[10px] font-bold text-[#7026B7]">
-                      {claimFilter === 'claimed' ? 'Claimed' : claimFilter === 'unclaimed' ? 'Not claimed' : 'Filtered'}
-                    </span>
-                  )}
-                </div>
+                <p className="text-xs font-medium text-[#756883]">{item.label}</p>
                 <p className={cn('mt-1 text-2xl font-extrabold tabular-nums', item.color)}>
                   {item.count !== undefined ? item.count.toLocaleString() : '—'}
                 </p>
+                <p className="mt-0.5 text-xs text-[#A59AAB]">{item.sub}</p>
               </button>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -723,7 +717,7 @@ export function CardsPage() {
                     setPage(1);
                   }}
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer',
+                    'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer',
                     claimFilter === 'claimed'
                       ? 'border-emerald-500 bg-emerald-600 text-white'
                       : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
@@ -740,7 +734,7 @@ export function CardsPage() {
                     setPage(1);
                   }}
                   className={cn(
-                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer',
+                    'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer',
                     claimFilter === 'unclaimed'
                       ? 'border-amber-500 bg-amber-600 text-white'
                       : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100',
