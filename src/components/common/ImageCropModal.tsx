@@ -60,6 +60,29 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   const displayedWidth = naturalDim.width * baseScale * zoom;
   const displayedHeight = naturalDim.height * baseScale * zoom;
 
+  const clampPosition = useCallback(
+    (x: number, y: number, targetZoom = zoom) => {
+      const w = naturalDim.width * baseScale * targetZoom;
+      const h = naturalDim.height * baseScale * targetZoom;
+      const maxOffsetX = Math.max(0, (w - VIEWPORT_SIZE) / 2);
+      const maxOffsetY = Math.max(0, (h - VIEWPORT_SIZE) / 2);
+      return {
+        x: Math.max(-maxOffsetX, Math.min(maxOffsetX, x)),
+        y: Math.max(-maxOffsetY, Math.min(maxOffsetY, y)),
+      };
+    },
+    [naturalDim.width, naturalDim.height, baseScale, zoom]
+  );
+
+  // Re-clamp position whenever zoom shrinks so the image never pulls away from the crop edge
+  useEffect(() => {
+    if (!imgLoaded) return;
+    setPosition((prev) => {
+      const clamped = clampPosition(prev.x, prev.y, zoom);
+      return clamped.x === prev.x && clamped.y === prev.y ? prev : clamped;
+    });
+  }, [zoom, imgLoaded, clampPosition]);
+
   // Dragging handlers
   const handlePointerDown = (e: React.PointerEvent) => {
     if (!imgLoaded || isSaving) return;
@@ -78,15 +101,13 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     const dx = e.clientX - dragStartRef.current.startX;
     const dy = e.clientY - dragStartRef.current.startY;
 
-    // Allow slight leeway beyond viewport bounds for centering freedom
-    const maxOffsetSlack = VIEWPORT_SIZE * 0.45;
-    const maxOffsetX = Math.max(0, (displayedWidth - VIEWPORT_SIZE) / 2) + maxOffsetSlack;
-    const maxOffsetY = Math.max(0, (displayedHeight - VIEWPORT_SIZE) / 2) + maxOffsetSlack;
-
-    const newX = Math.max(-maxOffsetX, Math.min(maxOffsetX, dragStartRef.current.initPosX + dx));
-    const newY = Math.max(-maxOffsetY, Math.min(maxOffsetY, dragStartRef.current.initPosY + dy));
-
-    setPosition({ x: newX, y: newY });
+    setPosition(
+      clampPosition(
+        dragStartRef.current.initPosX + dx,
+        dragStartRef.current.initPosY + dy,
+        zoom
+      )
+    );
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
