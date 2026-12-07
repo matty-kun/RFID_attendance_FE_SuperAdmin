@@ -26,7 +26,7 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
       <img
         src={hawiFindingImg}
         alt=""
-        className={`${compact ? 'h-20 w-20' : 'h-28 w-28'} object-contain mb-3 select-none motion-safe:animate-bounce`}
+        className={`${compact ? 'h-20 w-20' : 'h-28 w-28'} object-contain mb-3 select-none`}
       />
       <div className="flex items-center justify-center gap-2">
         <Loader2 className="h-4 w-4 animate-spin text-[#7026B7]" />
