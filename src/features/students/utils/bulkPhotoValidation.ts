@@ -32,13 +32,15 @@ export interface BulkPhotoParseResult {
   totalImages: number;
 }
 
-const SUPPORTED_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
+const SUPPORTED_EXTENSIONS = /\.(jpe?g|png|webp|jfif)$/i;
 
 export function extractStudentIdFromFilename(rawName: string): string {
   // Strip any directory paths (from zip archives or folder drops)
   const baseName = rawName.split(/[/\\]/).pop() || rawName;
-  // Strip file extension
-  const withoutExt = baseName.replace(/\.[^/.]+$/, '');
+  // Strip one or more trailing image extensions (e.g. ".jpg", ".jpg.jpg", ".JPG", ".jfif")
+  const withoutImageExts = baseName.replace(/(?:\.(?:jpe?g|png|webp|jfif))+$/i, '');
+  // Fall back to stripping any single generic extension for non-image test inputs
+  const withoutExt = withoutImageExts === baseName ? baseName.replace(/\.[^/.]+$/, '') : withoutImageExts;
   return withoutExt.trim();
 }
 
