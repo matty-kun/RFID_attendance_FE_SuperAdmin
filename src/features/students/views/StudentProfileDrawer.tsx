@@ -758,11 +758,6 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                 {!isArchived && (
                   <Pencil className="h-4 w-4 text-white/70 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                 )}
-                {isArchived && (
-                  <span className="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-400/90 text-amber-950 border border-amber-300 shadow-xs">
-                    Archived
-                  </span>
-                )}
               </div>
             ) : (
               <div className="flex items-center gap-2 flex-1 max-w-[340px]">
