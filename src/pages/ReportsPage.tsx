@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, Calendar, CalendarDays, Clock, GraduationCap, MapPin, Search } from 'lucide-react';
+import { ArrowRightLeft, Calendar, CalendarDays, Clock, GraduationCap, MapPin, Search, UserRound } from 'lucide-react';
 import { toast } from '../context';
 import { Dropdown } from '../components/common/Dropdown';
 import { ExportButton, type ExportFormat } from '../components/common/ExportButton';
@@ -1398,7 +1398,7 @@ export function ReportsPage() {
                           <div
                             className={`w-7 h-7 rounded-full ${record.avatarBg} ${record.avatarColor} font-bold text-xs flex items-center justify-center shrink-0`}
                           >
-                            {record.initials}
+                            <UserRound className="h-3.5 w-3.5" />
                           </div>
                           <span className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
                             {record.name}
@@ -1479,9 +1479,9 @@ export function ReportsPage() {
                           className="flex items-center gap-2.5 text-left cursor-pointer group"
                         >
                           <div
-                            className={`w-7 h-7 rounded-full ${idx % 2 ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'} font-bold text-xs flex items-center justify-center shrink-0`}
+                            className={`w-7 h-7 rounded-full ${idx % 2 ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'} flex items-center justify-center shrink-0`}
                           >
-                            {getInitials(item.student.name)}
+                            <UserRound className="h-3.5 w-3.5" />
                           </div>
                           <div>
                             <div className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
@@ -1550,9 +1550,9 @@ export function ReportsPage() {
                           className="flex items-center gap-2.5 text-left cursor-pointer group"
                         >
                           <div
-                            className={`w-7 h-7 rounded-full ${idx % 2 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'} font-bold text-xs flex items-center justify-center shrink-0`}
+                            className={`w-7 h-7 rounded-full ${idx % 2 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'} flex items-center justify-center shrink-0`}
                           >
-                            {getInitials(st.name)}
+                            <UserRound className="h-3.5 w-3.5" />
                           </div>
                           <div>
                             <div className="font-semibold text-[#24133F] text-xs group-hover:text-[#7026B7] transition-colors">
