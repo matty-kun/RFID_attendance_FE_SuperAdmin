@@ -1031,24 +1031,16 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={isTogglingClaim}
+                  <Button
+                    variant={currentStudent.card_claimed_at ? 'secondary' : 'success'}
+                    size="sm"
+                    isLoading={isTogglingClaim}
                     onClick={() => void handleToggleStudentCardClaim()}
+                    leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
                     title={currentStudent.card_claimed_at ? 'Click to mark card as unclaimed' : 'Mark physical card as claimed by student'}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                      currentStudent.card_claimed_at
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                        : 'border-purple-200 bg-[#FAF6FE] text-[#7026B7] hover:bg-[#F2E9FC]'
-                    }`}
                   >
-                    {isTogglingClaim ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                    )}
-                    {currentStudent.card_claimed_at ? 'Claimed' : 'Mark Claimed'}
-                  </button>
+                    {currentStudent.card_claimed_at ? 'Mark Unclaimed' : 'Mark as Claimed'}
+                  </Button>
 
                   {!isScanningCard && (
                     <Button
