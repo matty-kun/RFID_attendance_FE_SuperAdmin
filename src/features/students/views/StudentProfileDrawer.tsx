@@ -954,14 +954,14 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
               </div>
             </div>
           ) : currentStudent.rfid_uid ? (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-[#7026B7]">
                     <CreditCard className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       {isEditingCardNum ? (
                         <div className="flex items-center gap-1.5">
                           <input
@@ -979,7 +979,7 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                             }}
                             disabled={isSavingCardNum}
                             placeholder="e.g. RFID-001"
-                            className="text-xs font-black uppercase text-[#24133F] tracking-tight bg-transparent border-b-2 border-[#7026B7] outline-none px-0 py-0 font-mono w-28"
+                            className="text-sm font-black uppercase text-[#24133F] tracking-tight bg-transparent border-b-2 border-[#7026B7] outline-none px-0 py-0 font-mono w-32"
                           />
                           {isSavingCardNum && (
                             <Loader2 className="w-3 h-3 animate-spin text-[#7026B7] shrink-0" />
@@ -993,29 +993,14 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                             setIsEditingCardNum(true);
                             setEditCardNumInput((currentStudent as any).card_number || '');
                           }}
-                          className="group flex items-center gap-1.5 rounded-lg py-0.5 px-1.5 -ml-1.5 transition-all hover:bg-purple-100/70 cursor-pointer"
+                          className="group inline-flex items-center gap-1.5 rounded-lg py-0.5 px-1.5 -ml-1.5 transition-all hover:bg-purple-100/70 cursor-pointer"
                           title="Click to edit printed card number"
                         >
-                          <p className="text-xs font-black text-[#24133F] group-hover:text-[#7026B7] transition-colors font-mono">
+                          <p className="text-sm font-black whitespace-nowrap text-[#24133F] group-hover:text-[#7026B7] transition-colors font-mono">
                             {(currentStudent as any).card_number ? (currentStudent as any).card_number : 'Card Assigned'}
                           </p>
                           <Pencil className="h-3 w-3 text-purple-600 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                         </div>
-                      )}
-                      <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                        Active
-                      </span>
-                      {currentStudent.card_claimed_at ? (
-                        <span
-                          className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700"
-                          title={`Claimed on ${new Date(currentStudent.card_claimed_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })}`}
-                        >
-                          <Check className="h-2.5 w-2.5" /> Claimed
-                        </span>
-                      ) : (
-                        <span className="rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
-                          Unclaimed
-                        </span>
                       )}
                     </div>
                     <button
@@ -1030,43 +1015,61 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <Button
-                    variant={currentStudent.card_claimed_at ? 'secondary' : 'success'}
-                    size="sm"
-                    isLoading={isTogglingClaim}
-                    onClick={() => void handleToggleStudentCardClaim()}
-                    leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
-                    title={currentStudent.card_claimed_at ? 'Click to mark card as unclaimed' : 'Mark physical card as claimed by student'}
-                  >
-                    {currentStudent.card_claimed_at ? 'Mark Unclaimed' : 'Mark as Claimed'}
-                  </Button>
-
-                  {!isScanningCard && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => {
-                        setIsScanningCard(true);
-                        setTimeout(() => cardInputRef.current?.focus(), 80);
-                      }}
-                      leftIcon={<Radio className="h-3.5 w-3.5" />}
-                      title="Change / Update RFID Card"
+                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 pt-0.5">
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                    Active
+                  </span>
+                  {currentStudent.card_claimed_at ? (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700"
+                      title={`Claimed on ${new Date(currentStudent.card_claimed_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })}`}
                     >
-                      Change Card
-                    </Button>
+                      <Check className="h-3 w-3" /> Claimed
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
+                      Unclaimed
+                    </span>
                   )}
-
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    onClick={() => setIsUnlinking(true)}
-                    leftIcon={<Unlink className="h-3.5 w-3.5" />}
-                    title="Return RFID Card"
-                  >
-                    Return card
-                  </Button>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 border-t border-slate-200/80 pt-3 [&>button]:flex-1 [&>button]:justify-center [&>button]:whitespace-nowrap">
+                <Button
+                  variant={currentStudent.card_claimed_at ? 'secondary' : 'success'}
+                  size="sm"
+                  isLoading={isTogglingClaim}
+                  onClick={() => void handleToggleStudentCardClaim()}
+                  leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                  title={currentStudent.card_claimed_at ? 'Click to mark card as unclaimed' : 'Mark physical card as claimed by student'}
+                >
+                  {currentStudent.card_claimed_at ? 'Mark Unclaimed' : 'Mark Claimed'}
+                </Button>
+
+                {!isScanningCard && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setIsScanningCard(true);
+                      setTimeout(() => cardInputRef.current?.focus(), 80);
+                    }}
+                    leftIcon={<Radio className="h-3.5 w-3.5" />}
+                    title="Change / Update RFID Card"
+                  >
+                    Change Card
+                  </Button>
+                )}
+
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setIsUnlinking(true)}
+                  leftIcon={<Unlink className="h-3.5 w-3.5" />}
+                  title="Return RFID Card"
+                >
+                  Return card
+                </Button>
               </div>
 
               {/* Inline RFID Card Scanner / Manual Input to Update / Replace Card */}
