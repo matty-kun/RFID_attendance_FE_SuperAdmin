@@ -42,6 +42,9 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [uploadSummary, setUploadSummary] = useState<{ success: number; failed: number } | null>(null);
+  const [fallbackRoster, setFallbackRoster] = useState<MinimalStudentForMatching[]>([]);
+
+  const effectiveStudents = existingStudents.length > 0 ? existingStudents : fallbackRoster;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -67,6 +70,12 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       resetState();
+      if (existingStudents.length === 0) {
+        void studentService
+          .getStudents(1, '', 'name', 'asc', 100, false, true)
+          .then((res) => setFallbackRoster(res.students ?? []))
+          .catch(() => {});
+      }
     }
   }, [isOpen]);
 
@@ -78,10 +87,21 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
     setUploadSummary(null);
 
     try {
+      let rosterToMatch = effectiveStudents;
+      if (rosterToMatch.length === 0) {
+        try {
+          const res = await studentService.getStudents(1, '', 'name', 'asc', 100, false, true);
+          rosterToMatch = res.students ?? [];
+          setFallbackRoster(rosterToMatch);
+        } catch {
+          // keep empty and let UI show unmatched
+        }
+      }
+
       const isZip = fileArray.length === 1 && fileArray[0].name.toLowerCase().endsWith('.zip');
 
       if (isZip) {
-        const result = await parseZipArchive(fileArray[0], existingStudents);
+        const result = await parseZipArchive(fileArray[0], rosterToMatch);
         setPhotos(result.photos);
         if (result.photos.length === 0) {
           toast.error('No supported photos found inside the ZIP file (.jpg, .png, .webp).');
@@ -90,7 +110,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
         }
       } else {
         const imageFiles = fileArray
-          .filter((f) => /\.(jpe?g|png|webp)$/i.test(f.name))
+          .filter((f) => /\.(jpe?g|png|webp|jfif)$/i.test(f.name))
           .map((f) => ({ name: f.name, blob: f }));
 
         if (!imageFiles.length) {
@@ -99,7 +119,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
           return;
         }
 
-        const result = await parsePhotoFiles(imageFiles, existingStudents);
+        const result = await parsePhotoFiles(imageFiles, rosterToMatch);
         setPhotos(result.photos);
         toast.success(`Loaded ${result.photos.length} photo(s).`);
       }
