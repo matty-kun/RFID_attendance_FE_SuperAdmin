@@ -670,25 +670,100 @@ export function CardsPage() {
         { key: 'damaged' as Status, label: 'Damaged', count: summary?.damaged, sub: 'Needs replacement', color: 'text-[#9A5900]' },
         { key: 'archived' as Status, label: 'Archived', count: summary?.archived, sub: 'Retired cards', color: 'text-[#756883]' },
       ].map((item, idx) => {
-        const isActive = status === item.key;
+        const isActive = status === item.key || (item.key === 'issued' && claimFilter !== 'all');
+        const cellClasses = cn(
+          'relative px-5 py-4 text-left transition-colors',
+          idx > 0 && 'border-t border-[#E5E0EB] lg:border-l lg:border-t-0',
+          idx === 1 && 'border-l border-t-0 sm:border-l',
+          idx === 2 && 'sm:border-l sm:border-t-0',
+          idx === 3 && 'border-l sm:border-l-0 lg:border-l',
+          idx === 4 && 'col-span-2 sm:col-span-2 sm:border-l lg:col-span-1',
+          isActive ? 'bg-[#FAF6FE]' : 'hover:bg-[#FCFBFD]',
+        );
+
+        if (item.key === 'issued') {
+          const claimedCount = summary?.claimed ?? 0;
+          const unclaimedCount = summary?.unclaimed ?? Math.max(0, (summary?.issued ?? 0) - claimedCount);
+          return (
+            <div key={item.key} className={cellClasses}>
+              {isActive && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7026B7]" />}
+              <button
+                type="button"
+                onClick={() => {
+                  if (status === 'issued' && claimFilter === 'all') {
+                    setStatus('all');
+                  } else {
+                    setStatus('issued');
+                    setClaimFilter('all');
+                  }
+                  setPage(1);
+                }}
+                aria-pressed={status === 'issued' && claimFilter === 'all'}
+                className="w-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7026B7] rounded-md"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-[#756883]">{item.label}</p>
+                  {isActive && (
+                    <span className="rounded-full bg-[#F2E9FC] px-1.5 py-0.5 text-[10px] font-bold text-[#7026B7]">
+                      {claimFilter === 'claimed' ? 'Claimed' : claimFilter === 'unclaimed' ? 'Not claimed' : 'Filtered'}
+                    </span>
+                  )}
+                </div>
+                <p className={cn('mt-1 text-2xl font-extrabold tabular-nums', item.color)}>
+                  {item.count !== undefined ? item.count.toLocaleString() : '—'}
+                </p>
+              </button>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = claimFilter === 'claimed' ? 'all' : 'claimed';
+                    setClaimFilter(next);
+                    setStatus(next === 'all' ? 'all' : 'issued');
+                    setPage(1);
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer',
+                    claimFilter === 'claimed'
+                      ? 'border-emerald-500 bg-emerald-600 text-white'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
+                  )}
+                >
+                  {summary ? claimedCount.toLocaleString() : '—'} Claimed
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = claimFilter === 'unclaimed' ? 'all' : 'unclaimed';
+                    setClaimFilter(next);
+                    setStatus(next === 'all' ? 'all' : 'issued');
+                    setPage(1);
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums transition-colors cursor-pointer',
+                    claimFilter === 'unclaimed'
+                      ? 'border-amber-500 bg-amber-600 text-white'
+                      : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100',
+                  )}
+                >
+                  {summary ? unclaimedCount.toLocaleString() : '—'} Not claimed
+                </button>
+              </div>
+            </div>
+          );
+        }
+
         return (
           <button
             key={item.key}
             type="button"
             onClick={() => {
               setStatus((prev) => (prev === item.key ? 'all' : item.key));
+              setClaimFilter('all');
               setPage(1);
             }}
             aria-pressed={isActive}
-            className={cn(
-              'relative px-5 py-4 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#7026B7]',
-              idx > 0 && 'border-t border-[#E5E0EB] lg:border-l lg:border-t-0',
-              idx === 1 && 'border-l border-t-0 sm:border-l',
-              idx === 2 && 'sm:border-l sm:border-t-0',
-              idx === 3 && 'border-l sm:border-l-0 lg:border-l',
-              idx === 4 && 'col-span-2 sm:col-span-2 sm:border-l lg:col-span-1',
-              isActive ? 'bg-[#FAF6FE]' : 'hover:bg-[#FCFBFD]',
-            )}
+            className={cn(cellClasses, 'cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#7026B7]')}
           >
             {isActive && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7026B7]" />}
             <div className="flex items-center justify-between gap-2">
