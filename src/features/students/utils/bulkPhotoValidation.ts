@@ -162,7 +162,7 @@ function normalizeTextTokens(raw: string): string[] {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .split(' ')
@@ -195,13 +195,63 @@ function endsWithTokens(haystack: string[], suffix: string[]): boolean {
   return suffix.every((tok, idx) => haystack[offset + idx] === tok);
 }
 
+function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
+
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const curr = [i];
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= b.length; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    prev = curr;
+  }
+  return prev[b.length];
+}
+
+function tokenSimilarity(a: string, b: string): number {
+  if (a === b) return 1;
+  const maxLen = Math.max(a.length, b.length);
+  const minLen = Math.min(a.length, b.length);
+  if (minLen < 3) return 0;
+  const dist = levenshteinDistance(a, b);
+  if (maxLen <= 6 && dist <= 1) return 0.88;
+  if (maxLen >= 7 && dist <= 2) return 1 - dist / maxLen;
+  return 0;
+}
+
+function buildAdjacentCompacts(tokens: string[]): Set<string> {
+  const compacts = new Set<string>();
+  for (let i = 0; i < tokens.length; i++) {
+    let acc = tokens[i];
+    compacts.add(acc);
+    for (let j = i + 1; j < Math.min(tokens.length, i + 4); j++) {
+      acc += tokens[j];
+      compacts.add(acc);
+    }
+  }
+  return compacts;
+}
+
+interface PreparedStudentName {
+  student: MinimalStudentForMatching;
+  fullKey: string;
+  compactFull: string;
+  coreTokens: string[];
+  compactCore: string;
+  adjacentCompacts: Set<string>;
+  suffix: string | null;
+}
+
 /**
  * Matches a photo filename written as a student name against the student roster.
- * Supports:
- * - "Last, First Middle Initial." (e.g. "Corpuz, Hannah Mitz B.")
- * - "Last, First Middle" (e.g. "Corpuz, Hannah Mitz Barrientos")
- * - "Last, First" (e.g. "Corpuz, Hannah Mitz")
- * - "First [Middle / Middle Initial] Last" (e.g. "Hannah Mitz B. Corpuz" or "Jan Matthew Vargas")
+ * Case-insensitive, spacing-insensitive, and tolerant of minor typos, missing commas,
+ * merged/split spaces (e.g. "De la Cruz" vs "DelaCruz"), and partial middle names.
+ * Refuses ambiguous ties so photos are never paired to the wrong student.
  */
 export function findStudentByName(
   rawCandidate: string,
@@ -211,7 +261,7 @@ export function findStudentByName(
   const cleaned = stripCopySuffix(rawCandidate).replace(/\.+$/, '').trim();
   if (!cleaned || /^\d[\d\s-]*$/.test(cleaned)) return undefined;
 
-  const preparedStudents = existingStudents
+  const preparedStudents: PreparedStudentName[] = existingStudents
     .filter((s) => Boolean(s.name && s.name.trim()))
     .map((student) => {
       const standardized = formatStudentName(student.name);
@@ -225,99 +275,285 @@ export function findStudentByName(
       return {
         student,
         fullKey: rawTokens.join(' '),
+        compactFull: rawTokens.join(''),
         coreTokens: withoutInternalSuffix,
+        compactCore: withoutInternalSuffix.join(''),
+        adjacentCompacts: buildAdjacentCompacts(withoutInternalSuffix),
         suffix: internalSuffix,
       };
     });
 
   // Case 1: Comma-delimited "Last, First [Middle / Middle Initial] [Suffix]"
   const commaIdx = cleaned.indexOf(',');
+  let candidateSuffix: string | null = null;
+  let candidateCoreTokens: string[] = [];
+
   if (commaIdx > 0) {
     const rawLast = cleaned.slice(0, commaIdx).trim();
     const rawRest = cleaned.slice(commaIdx + 1).trim();
     const lastParsed = splitSuffix(normalizeTextTokens(rawLast));
     const restParsed = splitSuffix(normalizeTextTokens(rawRest));
-    const candidateSuffix = restParsed.suffix ?? lastParsed.suffix;
-    const lastTokens = lastParsed.core;
-    const restTokens = restParsed.core;
+    candidateSuffix = restParsed.suffix ?? lastParsed.suffix;
+    const lastTokens = lastParsed.core.filter((t) => !NAME_SUFFIX_TOKENS.has(t));
+    const restTokens = restParsed.core.filter((t) => !NAME_SUFFIX_TOKENS.has(t));
+    candidateCoreTokens = [...restTokens, ...lastTokens];
 
-    if (lastTokens.length === 0 || restTokens.length === 0) return undefined;
+    if (lastTokens.length > 0 && restTokens.length > 0) {
+      let firstTokens = restTokens;
+      let middleInitial: string | null = null;
+      if (restTokens.length >= 2 && restTokens[restTokens.length - 1].length === 1) {
+        middleInitial = restTokens[restTokens.length - 1];
+        firstTokens = restTokens.slice(0, -1);
+      }
 
-    let firstTokens = restTokens;
-    let middleInitial: string | null = null;
-    if (restTokens.length >= 2 && restTokens[restTokens.length - 1].length === 1) {
-      middleInitial = restTokens[restTokens.length - 1];
-      firstTokens = restTokens.slice(0, -1);
+      const lastCompact = lastTokens.join('');
+      const restCompact = restTokens.join('');
+      const firstCompact = firstTokens.join('');
+
+      const exactMatches: MinimalStudentForMatching[] = [];
+      const relaxedMatches: MinimalStudentForMatching[] = [];
+
+      for (const entry of preparedStudents) {
+        if (candidateSuffix && entry.suffix && candidateSuffix !== entry.suffix) continue;
+
+        const tokenLastMatch = endsWithTokens(entry.coreTokens, lastTokens);
+        const compactLastMatch = !tokenLastMatch && entry.compactCore.endsWith(lastCompact);
+        if (!tokenLastMatch && !compactLastMatch) continue;
+
+        if (tokenLastMatch) {
+          const beforeLast = entry.coreTokens.slice(0, entry.coreTokens.length - lastTokens.length);
+          if (beforeLast.length === 0) continue;
+          const beforeLastCompact = beforeLast.join('');
+
+          // Exact full first+middle match (e.g. "Corpuz, Hannah Mitz Barrientos")
+          if (
+            !middleInitial &&
+            ((beforeLast.length === restTokens.length && startsWithTokens(beforeLast, restTokens)) ||
+              beforeLastCompact === restCompact)
+          ) {
+            exactMatches.push(entry.student);
+            continue;
+          }
+
+          // First name prefix match + optional middle initial check (e.g. "Corpuz, Hannah Mitz B.")
+          if (startsWithTokens(beforeLast, firstTokens) || beforeLastCompact.startsWith(firstCompact)) {
+            const middleTokens = startsWithTokens(beforeLast, firstTokens)
+              ? beforeLast.slice(firstTokens.length)
+              : [];
+            const remainingCompact = beforeLastCompact.slice(firstCompact.length);
+            if (middleInitial) {
+              if (
+                (middleTokens.length > 0 && middleTokens[0].startsWith(middleInitial)) ||
+                remainingCompact.startsWith(middleInitial)
+              ) {
+                exactMatches.push(entry.student);
+              } else if (middleTokens.length === 0 && remainingCompact.length === 0) {
+                // Student record has no middle name stored; allow as relaxed unique fallback
+                relaxedMatches.push(entry.student);
+              }
+            } else {
+              relaxedMatches.push(entry.student);
+            }
+          }
+        } else {
+          // Spacing-insensitive surname match (e.g. "DelaCruz, Juan M." vs "De la Cruz, Juan Mendoza")
+          const beforeLastCompact = entry.compactCore.slice(0, entry.compactCore.length - lastCompact.length);
+          if (!beforeLastCompact) continue;
+
+          if (!middleInitial && beforeLastCompact === restCompact) {
+            exactMatches.push(entry.student);
+          } else if (beforeLastCompact.startsWith(firstCompact)) {
+            const remainingCompact = beforeLastCompact.slice(firstCompact.length);
+            if (middleInitial) {
+              if (remainingCompact.startsWith(middleInitial)) {
+                exactMatches.push(entry.student);
+              } else if (remainingCompact.length === 0) {
+                relaxedMatches.push(entry.student);
+              }
+            } else {
+              relaxedMatches.push(entry.student);
+            }
+          }
+        }
+      }
+
+      if (exactMatches.length === 1) return exactMatches[0];
+      if (exactMatches.length > 1) return undefined; // Ambiguous exact tie — never guess wrong
+      if (relaxedMatches.length === 1) return relaxedMatches[0];
+      if (relaxedMatches.length > 1) return undefined; // Ambiguous relaxed tie
+    }
+  } else {
+    // Case 2: Non-comma "First [Middle / Middle Initial] Last" or "Last First [M.]"
+    const candidateTokens = normalizeTextTokens(cleaned);
+    if (candidateTokens.length === 0) return undefined;
+    const candidateFullKey = candidateTokens.join(' ');
+    const candidateCompactFull = candidateTokens.join('');
+
+    const directExact = preparedStudents.filter(
+      (e) => e.fullKey === candidateFullKey || e.compactFull === candidateCompactFull
+    );
+    if (directExact.length === 1) return directExact[0].student;
+    if (directExact.length > 1) return undefined;
+
+    const { core: candCore, suffix: candSuffix } = splitSuffix(candidateTokens);
+    candidateSuffix = candSuffix ?? candidateTokens.find((t) => NAME_SUFFIX_TOKENS.has(t)) ?? null;
+    candidateCoreTokens = candCore.filter((t) => !NAME_SUFFIX_TOKENS.has(t));
+
+    // Support "Hannah Mitz B. Corpuz" where single-letter token precedes last name
+    if (candidateCoreTokens.length >= 2) {
+      const singleIdx = candidateCoreTokens.findIndex(
+        (t, idx) => idx > 0 && idx < candidateCoreTokens.length - 1 && t.length === 1
+      );
+      if (singleIdx > 0) {
+        const firstPart = candidateCoreTokens.slice(0, singleIdx);
+        const midInit = candidateCoreTokens[singleIdx];
+        const lastPart = candidateCoreTokens.slice(singleIdx + 1);
+        const matches = preparedStudents.filter((entry) => {
+          if (candidateSuffix && entry.suffix && candidateSuffix !== entry.suffix) return false;
+          if (!startsWithTokens(entry.coreTokens, firstPart) || !endsWithTokens(entry.coreTokens, lastPart)) {
+            return false;
+          }
+          const mid = entry.coreTokens.slice(firstPart.length, entry.coreTokens.length - lastPart.length);
+          return mid.length > 0 && mid[0].startsWith(midInit);
+        });
+        if (matches.length === 1) return matches[0].student;
+        if (matches.length > 1) return undefined;
+      }
+    }
+  }
+
+  // Case 3: Fuzzy / spacing-insensitive "most of the name matches" fallback
+  if (candidateCoreTokens.length === 0) return undefined;
+  const candCompact = candidateCoreTokens.join('');
+  const candAdjacentCompacts = buildAdjacentCompacts(candidateCoreTokens);
+  const candMultiCharTokens = candidateCoreTokens.filter((t) => t.length >= 2);
+
+  const scored: Array<{ student: MinimalStudentForMatching; score: number }> = [];
+
+  for (const entry of preparedStudents) {
+    if (candidateSuffix && entry.suffix && candidateSuffix !== entry.suffix) continue;
+    if (entry.coreTokens.length === 0) continue;
+
+    // 3a. Whole-string spacing-insensitive match (e.g. "hannahmitzcorpuz" vs "Hannah Mitz Corpuz")
+    if (candCompact.length >= 6) {
+      if (entry.compactCore === candCompact) {
+        scored.push({ student: entry.student, score: 1 });
+        continue;
+      }
+      // Reordered compact match for single-blob no-space filenames (e.g. "corpuzhannahmitz")
+      if (candMultiCharTokens.length === 1 && entry.compactCore.length >= 6) {
+        const dist = levenshteinDistance(candCompact, entry.compactCore);
+        const maxLen = Math.max(candCompact.length, entry.compactCore.length);
+        const compactSim = 1 - dist / maxLen;
+        if (compactSim >= 0.82) {
+          scored.push({ student: entry.student, score: compactSim });
+          continue;
+        }
+        // Check if all student tokens appear inside the single spaceless filename
+        const matchedLen = entry.coreTokens.reduce(
+          (acc, tok) => (tok.length >= 2 && candCompact.includes(tok) ? acc + tok.length : acc),
+          0
+        );
+        const coverage = matchedLen / Math.max(1, candCompact.length);
+        const studentCov = matchedLen / Math.max(1, entry.compactCore.length);
+        if (coverage >= 0.78 && studentCov >= 0.6) {
+          scored.push({ student: entry.student, score: (coverage + studentCov) / 2 });
+          continue;
+        }
+      }
     }
 
-    const exactMatches: MinimalStudentForMatching[] = [];
-    const relaxedMatches: MinimalStudentForMatching[] = [];
+    // Need at least 2 multi-char tokens (or 1 merged token matching >=2 student tokens) to avoid single-word false positives
+    if (candMultiCharTokens.length < 2) {
+      const mergedMatch = candMultiCharTokens.length === 1 && entry.adjacentCompacts.has(candMultiCharTokens[0]);
+      if (!mergedMatch) continue;
+    }
 
-    for (const entry of preparedStudents) {
-      if (candidateSuffix && entry.suffix && candidateSuffix !== entry.suffix) continue;
-      if (!endsWithTokens(entry.coreTokens, lastTokens)) continue;
+    // 3b. Order-independent token + merged-space + typo-tolerant scoring
+    const usedStudentIndices = new Set<number>();
+    let matchedCandWeight = 0;
+    let totalCandWeight = 0;
+    let matchedMultiCharCount = 0;
 
-      const beforeLast = entry.coreTokens.slice(0, entry.coreTokens.length - lastTokens.length);
-      if (beforeLast.length === 0) continue;
+    for (const ct of candidateCoreTokens) {
+      const weight = ct.length === 1 ? 0.35 : 1;
+      totalCandWeight += weight;
 
-      // Exact full first+middle match (e.g. "Corpuz, Hannah Mitz Barrientos")
-      if (
-        !middleInitial &&
-        beforeLast.length === restTokens.length &&
-        startsWithTokens(beforeLast, restTokens)
-      ) {
-        exactMatches.push(entry.student);
+      // Exact token match
+      const exactIdx = entry.coreTokens.findIndex((st, idx) => !usedStudentIndices.has(idx) && st === ct);
+      if (exactIdx !== -1) {
+        usedStudentIndices.add(exactIdx);
+        matchedCandWeight += weight;
+        if (ct.length >= 2) matchedMultiCharCount++;
         continue;
       }
 
-      // First name prefix match + optional middle initial check (e.g. "Corpuz, Hannah Mitz B.")
-      if (startsWithTokens(beforeLast, firstTokens)) {
-        const middleTokens = beforeLast.slice(firstTokens.length);
-        if (middleInitial) {
-          if (middleTokens.length > 0 && middleTokens[0].startsWith(middleInitial)) {
-            exactMatches.push(entry.student);
-          } else if (middleTokens.length === 0) {
-            // Student record has no middle name stored; allow as relaxed unique fallback
-            relaxedMatches.push(entry.student);
-          }
-        } else {
-          relaxedMatches.push(entry.student);
+      // Merged-space match: candidate "delacruz" matches student ["de", "la", "cruz"]
+      if (ct.length >= 4 && entry.adjacentCompacts.has(ct)) {
+        matchedCandWeight += weight;
+        matchedMultiCharCount++;
+        continue;
+      }
+
+      // Split-space match: candidate ["de", "la", "cruz"] matches student "delacruz"
+      if (ct.length >= 2 && entry.coreTokens.some((st) => st.length >= 4 && candAdjacentCompacts.has(st) && st.includes(ct))) {
+        matchedCandWeight += weight;
+        matchedMultiCharCount++;
+        continue;
+      }
+
+      // Single-letter middle initial matching an unused student token's first letter
+      if (ct.length === 1) {
+        const initIdx = entry.coreTokens.findIndex(
+          (st, idx) => !usedStudentIndices.has(idx) && st.startsWith(ct)
+        );
+        if (initIdx !== -1) {
+          usedStudentIndices.add(initIdx);
+          matchedCandWeight += weight * 0.9;
         }
+        continue;
+      }
+
+      // Fuzzy edit-distance match (1-2 typos on words length >= 3)
+      let bestSim = 0;
+      let bestIdx = -1;
+      for (let idx = 0; idx < entry.coreTokens.length; idx++) {
+        if (usedStudentIndices.has(idx)) continue;
+        const sim = tokenSimilarity(ct, entry.coreTokens[idx]);
+        if (sim > bestSim) {
+          bestSim = sim;
+          bestIdx = idx;
+        }
+      }
+      if (bestIdx !== -1 && bestSim >= 0.72) {
+        usedStudentIndices.add(bestIdx);
+        matchedCandWeight += weight * bestSim;
+        matchedMultiCharCount++;
       }
     }
 
-    if (exactMatches.length === 1) return exactMatches[0];
-    if (exactMatches.length === 0 && relaxedMatches.length === 1) return relaxedMatches[0];
-    return undefined;
+    if (matchedMultiCharCount < 2) continue;
+
+    const candidateCoverage = totalCandWeight > 0 ? matchedCandWeight / totalCandWeight : 0;
+    if (candidateCoverage < 0.7) continue;
+
+    const studentMultiCharCount = entry.coreTokens.filter((t) => t.length >= 2).length;
+    const studentCoverage = Math.min(1, matchedMultiCharCount / Math.max(1, studentMultiCharCount));
+
+    // Weighted harmonic-ish blend favoring high candidate coverage while still rewarding fuller student coverage
+    const score = candidateCoverage * 0.72 + studentCoverage * 0.28;
+    if (score >= 0.72) {
+      scored.push({ student: entry.student, score });
+    }
   }
 
-  // Case 2: Non-comma "First [Middle / Middle Initial] Last"
-  const candidateTokens = normalizeTextTokens(cleaned);
-  if (candidateTokens.length < 2) return undefined;
-  const candidateFullKey = candidateTokens.join(' ');
+  if (scored.length === 0) return undefined;
+  scored.sort((a, b) => b.score - a.score);
 
-  const directExact = preparedStudents.filter((e) => e.fullKey === candidateFullKey);
-  if (directExact.length === 1) return directExact[0].student;
-
-  // Support "Hannah Mitz B. Corpuz" where single-letter token precedes last name
-  const { core: candCore, suffix: candSuffix } = splitSuffix(candidateTokens);
-  const candCoreNoSuffix = candCore.filter((t) => !NAME_SUFFIX_TOKENS.has(t));
-  if (candCoreNoSuffix.length >= 2) {
-    const singleIdx = candCoreNoSuffix.findIndex((t, idx) => idx > 0 && idx < candCoreNoSuffix.length - 1 && t.length === 1);
-    if (singleIdx > 0) {
-      const firstPart = candCoreNoSuffix.slice(0, singleIdx);
-      const midInit = candCoreNoSuffix[singleIdx];
-      const lastPart = candCoreNoSuffix.slice(singleIdx + 1);
-      const matches = preparedStudents.filter((entry) => {
-        if (candSuffix && entry.suffix && candSuffix !== entry.suffix) return false;
-        if (!startsWithTokens(entry.coreTokens, firstPart) || !endsWithTokens(entry.coreTokens, lastPart)) {
-          return false;
-        }
-        const mid = entry.coreTokens.slice(firstPart.length, entry.coreTokens.length - lastPart.length);
-        return mid.length > 0 && mid[0].startsWith(midInit);
-      });
-      if (matches.length === 1) return matches[0].student;
-    }
+  if (scored.length === 1) return scored[0].student;
+  // Require a clear margin over the runner-up so ambiguous duplicates never pair to the wrong student
+  if (scored[0].score - scored[1].score >= 0.08) {
+    return scored[0].student;
   }
 
   return undefined;

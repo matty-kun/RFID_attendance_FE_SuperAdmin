@@ -415,5 +415,45 @@ describe('bulkPhotoValidation utility', () => {
       expect(ambiguousRes.matchedCount).toBe(0);
       expect(ambiguousRes.unmatchedCount).toBe(1);
     });
+
+    it('matches names regardless of casing, extra/missing spacing, punctuation, missing comma, or minor typos', async () => {
+      const uniqueRoster = [roster[0], roster[2], roster[3], roster[4], roster[5]];
+      const files = [
+        { name: 'CORPUZ,   HANNAH   MITZ   B..JPG', blob: new Blob(['1'], { type: 'image/jpeg' }) },
+        { name: 'DelaCruz,Juan M.jpg', blob: new Blob(['2'], { type: 'image/jpeg' }) },
+        { name: 'De-la-Cruz_Juan_M.png', blob: new Blob(['3'], { type: 'image/png' }) },
+        { name: 'corpuz hannah mitz b.jpg', blob: new Blob(['4'], { type: 'image/jpeg' }) },
+        { name: 'Corpuz, Hanna Mitz B.jpg', blob: new Blob(['5'], { type: 'image/jpeg' }) },
+        { name: 'janmatthewvargas.jpg', blob: new Blob(['6'], { type: 'image/jpeg' }) },
+        { name: 'Vargas Jan Matthew.png', blob: new Blob(['7'], { type: 'image/png' }) },
+        { name: 'Corpuz, Hannah.jpg', blob: new Blob(['8'], { type: 'image/jpeg' }) },
+      ];
+
+      const result = await parsePhotoFiles(files, uniqueRoster);
+      expect(result.matchedCount).toBe(8);
+      expect(result.unmatchedCount).toBe(0);
+      expect(result.photos.map((p) => p.matchedStudent?.id)).toEqual([
+        'st-1',
+        'st-3',
+        'st-3',
+        'st-1',
+        'st-1',
+        'st-5',
+        'st-5',
+        'st-1',
+      ]);
+    });
+
+    it('does not falsely pair single-word filenames or unrelated names', async () => {
+      const uniqueRoster = [roster[0], roster[2], roster[4], roster[5]];
+      const files = [
+        { name: 'Maria.jpg', blob: new Blob(['1'], { type: 'image/jpeg' }) },
+        { name: 'Totally Different Person.jpg', blob: new Blob(['2'], { type: 'image/jpeg' }) },
+      ];
+
+      const result = await parsePhotoFiles(files, uniqueRoster);
+      expect(result.matchedCount).toBe(0);
+      expect(result.unmatchedCount).toBe(2);
+    });
   });
 });
