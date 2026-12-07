@@ -971,7 +971,7 @@ export function CardsPage() {
                           )
                         )}
                       </div>
-                    </td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E9FC] text-[10px] font-bold text-[#7026B7] group-hover:scale-105 transition-transform">{formatStudentName(card.holder.student_name).split(' ').map(part => part[0]).slice(0, 2).join('')}</span>}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{formatStudentName(card.holder.student_name)}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right">
+                    </td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E9FC] text-[#7026B7] group-hover:scale-105 transition-transform"><UserRound className="h-4 w-4" /></span>}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{formatStudentName(card.holder.student_name)}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
                         {card.status === 'issued' && card.holder && !card.holder.claimed_at && (
                           <button
@@ -1864,8 +1864,8 @@ export function CardsPage() {
                         className="h-10 w-10 rounded-full object-cover shrink-0 ring-2 ring-purple-200"
                       />
                     ) : (
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#7026B7] text-white text-xs font-bold">
-                        {selectedStudent.name.split(' ').map(p => p[0]).slice(0, 2).join('')}
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#7026B7] text-white">
+                        <UserRound className="h-5 w-5" />
                       </span>
                     )}
                     <div className="min-w-0">
@@ -1945,8 +1945,8 @@ export function CardsPage() {
                             {s.avatar_url ? (
                               <img src={s.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover shrink-0" />
                             ) : (
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F2E9FC] text-[10px] font-bold text-[#7026B7] group-hover:scale-105 transition-transform">
-                                {s.name.split(' ').map(p => p[0]).slice(0, 2).join('')}
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F2E9FC] text-[#7026B7] group-hover:scale-105 transition-transform">
+                                <UserRound className="h-4 w-4" />
                               </span>
                             )}
                             <div className="min-w-0">
