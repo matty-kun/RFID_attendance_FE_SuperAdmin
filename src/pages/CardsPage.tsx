@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, ArrowUpDown, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CircleAlert, Clock, CreditCard, ExternalLink, FileText, Filter, Loader2, Pencil, Radio, RotateCcw, Search, ShieldAlert, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowUpDown, Check, CheckCircle2, ChevronDown, CircleAlert, Clock, CreditCard, ExternalLink, FileText, Filter, Loader2, Pencil, Radio, RotateCcw, Search, ShieldAlert, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { compareCardNumbers } from '../utils/cardSort';
 import { formatYearLevel } from '../utils/formatters';
@@ -58,23 +58,7 @@ const claimFilterOptions: { value: ClaimFilter; label: string }[] = [
   { value: 'claimed', label: 'Claimed' },
   { value: 'unclaimed', label: 'Unclaimed' },
 ];
-type PageSize = 25 | 50 | 100;
-const PAGE_SIZE_OPTIONS: PageSize[] = [25, 50, 100];
-
-function buildPaginationItems(currentPage: number, totalPages: number): (number | 'ellipsis-left' | 'ellipsis-right')[] {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-  const items: (number | 'ellipsis-left' | 'ellipsis-right')[] = [1];
-  const windowStart = Math.max(2, currentPage - 1);
-  const windowEnd = Math.min(totalPages - 1, currentPage + 1);
-
-  if (windowStart > 2) items.push('ellipsis-left');
-  for (let p = windowStart; p <= windowEnd; p++) items.push(p);
-  if (windowEnd < totalPages - 1) items.push('ellipsis-right');
-  items.push(totalPages);
-  return items;
-}
+const PAGE_SIZE = 25;
 type Event = { id: string; action: string; student_name: string | null; student_number: string | null; created_at: string; note: string | null; actor?: { name: string } | null };
 type CardScan = {
   id: string;
@@ -124,8 +108,6 @@ export function CardsPage() {
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<CardSummary | null>(null);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<PageSize>(25);
-  const [pageJump, setPageJump] = useState('');
   const [status, setStatus] = useState<Status | 'all'>('all');
   const [claimFilter, setClaimFilter] = useState<ClaimFilter>('all');
   const [togglingClaimCardId, setTogglingClaimCardId] = useState<string | null>(null);
@@ -388,7 +370,7 @@ export function CardsPage() {
     if (showLoading) setLoading(true);
     try {
       const result = await request.get<{ cards: Card[]; total: number }>(
-        `/cards?page=${page}&limit=${pageSize}&status=${status}&claimStatus=${claimFilter}&q=${encodeURIComponent(search)}&sortBy=${sortField}&order=${sortDirection}`
+        `/cards?page=${page}&limit=${PAGE_SIZE}&status=${status}&claimStatus=${claimFilter}&q=${encodeURIComponent(search)}&sortBy=${sortField}&order=${sortDirection}`
       );
       // In-memory natural numeric sort to guarantee perfect 001-999 least-to-greatest order
       const sortedCards = [...(result.cards || [])].sort((a, b) => {
@@ -411,7 +393,7 @@ export function CardsPage() {
     } finally {
       if (showLoading) setLoading(false);
     }
-  }, [page, pageSize, status, claimFilter, search, sortField, sortDirection]);
+  }, [page, status, claimFilter, search, sortField, sortDirection]);
   useEffect(() => { void load(); }, [load]);
 
   const toggleCardNumberSort = () => {
@@ -1020,155 +1002,36 @@ export function CardsPage() {
                         <button type="button" onClick={(e) => { e.stopPropagation(); void openDetail(card); }} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-700 shadow-2xs transition-all hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 cursor-pointer">View History →</button>
                       </div>
                     </td></tr>); })}</tbody></table>}
-    </div>
-    </div>
-    {!loading && (() => {
-      const totalPages = Math.max(1, Math.ceil(total / pageSize));
-      const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
-      const rangeEnd = Math.min(page * pageSize, total);
-      const pageItems = buildPaginationItems(page, totalPages);
-      const submitPageJump = () => {
-        const parsed = Number.parseInt(pageJump, 10);
-        if (!Number.isNaN(parsed)) {
-          setPage(Math.min(totalPages, Math.max(1, parsed)));
-        }
-        setPageJump('');
-      };
-      const navBtnClass =
-        'inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-[#E5E0EB] bg-white px-2 text-xs font-semibold text-[#24133F] transition-colors hover:border-[#C9B3E8] hover:bg-[#FAF6FE] hover:text-[#7026B7] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer';
-
-      return (
-        <div
-          aria-label="Card table pagination"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E0EB] bg-white px-4 py-2.5 text-xs text-[#756883]"
-        >
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="tabular-nums">
-              {total === 0 ? (
-                'Showing 0 cards'
-              ) : (
-                <>
-                  Showing <span className="font-bold text-[#24133F]">{rangeStart.toLocaleString()}–{rangeEnd.toLocaleString()}</span> of{' '}
-                  <span className="font-bold text-[#24133F]">{total.toLocaleString()}</span> {total === 1 ? 'card' : 'cards'}
-                </>
-              )}
+      {(() => {
+        const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+        return (
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-3 py-3 text-xs text-slate-500">
+            <span>
+              {total.toLocaleString()} {total === 1 ? 'card' : 'cards'} · Page {page} of {totalPages}
             </span>
-            <label className="inline-flex items-center gap-1.5 text-[#756883]">
-              <span>Rows</span>
-              <select
-                aria-label="Cards per page"
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value) as PageSize);
-                  setPage(1);
-                }}
-                className="h-8 rounded-lg border border-[#E5E0EB] bg-white px-2 text-xs font-semibold text-[#24133F] outline-none transition-colors focus:border-[#7026B7] cursor-pointer"
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage(page - 1)}
               >
-                {PAGE_SIZE_OPTIONS.map((size) => (
-                  <option key={size} value={size}>{size}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {totalPages > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                aria-label="First page"
-                title="First page"
-                disabled={page === 1}
-                onClick={() => setPage(1)}
-                className={navBtnClass}
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={page >= totalPages || loading}
+                onClick={() => setPage(page + 1)}
               >
-                <ChevronsLeft className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label="Previous page"
-                disabled={page === 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className={navBtnClass}
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline ml-0.5">Prev</span>
-              </button>
-
-              <div className="flex items-center gap-1">
-                {pageItems.map((item) =>
-                  typeof item === 'number' ? (
-                    <button
-                      key={item}
-                      type="button"
-                      aria-current={item === page ? 'page' : undefined}
-                      onClick={() => setPage(item)}
-                      className={cn(
-                        'inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-xs font-semibold tabular-nums transition-colors cursor-pointer',
-                        item === page
-                          ? 'border-[#7026B7] bg-[#7026B7] text-white'
-                          : 'border-[#E5E0EB] bg-white text-[#24133F] hover:border-[#C9B3E8] hover:bg-[#FAF6FE] hover:text-[#7026B7]',
-                      )}
-                    >
-                      {item}
-                    </button>
-                  ) : (
-                    <span key={item} aria-hidden="true" className="px-1 text-[#A59AAB] select-none">
-                      …
-                    </span>
-                  )
-                )}
-              </div>
-
-              <button
-                type="button"
-                aria-label="Next page"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className={navBtnClass}
-              >
-                <span className="hidden sm:inline mr-0.5">Next</span>
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-label="Last page"
-                title="Last page"
-                disabled={page >= totalPages}
-                onClick={() => setPage(totalPages)}
-                className={navBtnClass}
-              >
-                <ChevronsRight className="h-3.5 w-3.5" />
-              </button>
-
-              {totalPages > 5 && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    submitPageJump();
-                  }}
-                  className="ml-1 inline-flex items-center gap-1.5"
-                >
-                  <label htmlFor="cards-page-jump" className="sr-only">Go to page</label>
-                  <input
-                    id="cards-page-jump"
-                    type="number"
-                    min={1}
-                    max={totalPages}
-                    value={pageJump}
-                    onChange={(e) => setPageJump(e.target.value)}
-                    placeholder={`1–${totalPages}`}
-                    className="h-8 w-16 rounded-lg border border-[#E5E0EB] bg-white px-2 text-center text-xs font-semibold text-[#24133F] tabular-nums outline-none transition-colors placeholder:font-normal placeholder:text-[#A59AAB] focus:border-[#7026B7]"
-                  />
-                  <button type="submit" className={navBtnClass}>
-                    Go
-                  </button>
-                </form>
-              )}
+                Next
+              </Button>
             </div>
-          )}
-        </div>
-      );
-    })()}
+          </div>
+        );
+      })()}
+    </div>
+    </div>
     <Drawer isOpen={Boolean(selectedCard)} onClose={closeDetail} title={selectedCard?.card_number ?? 'Card history'} maxWidth="2xl" hideHeader noPadding>
       {detail && <div className="min-h-full bg-white text-xs text-[#24133F]"><div className="bg-gradient-to-b from-[#9333EA] via-[#C084FC] via-[#F3E8FF] to-white px-7 pb-10 pt-6"><div className="flex items-start justify-between">
           {!isEditingCardNumber ? (
