@@ -120,6 +120,17 @@ export const StudentsView: React.FC = () => {
     [filteredStudents, archivedStudentIds]
   );
 
+  const { claimedCardCount, unclaimedCardCount } = useMemo(() => {
+    let claimed = 0;
+    let unclaimed = 0;
+    for (const s of students) {
+      if (s.archived_at || !s.rfid_uid) continue;
+      if (s.card_claimed_at) claimed++;
+      else unclaimed++;
+    }
+    return { claimedCardCount: claimed, unclaimedCardCount: unclaimed };
+  }, [students]);
+
   const archivedStudents = useMemo(
     () => filteredStudents.filter((s) => archivedStudentIds.includes(s.id)),
     [filteredStudents, archivedStudentIds]
@@ -236,7 +247,17 @@ export const StudentsView: React.FC = () => {
               {studentStats.active > 0 ? `${Math.round((studentStats.with_cards / studentStats.active) * 100)}%` : '0%'}
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">Ready to tap in for attendance</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            {studentTab === 'active' && !isLoading && (claimedCardCount > 0 || unclaimedCardCount > 0) ? (
+              <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
+                <span className="font-semibold text-emerald-700">{claimedCardCount.toLocaleString()} claimed</span>
+                <span>·</span>
+                <span className="font-semibold text-amber-700">{unclaimedCardCount.toLocaleString()} not claimed</span>
+              </span>
+            ) : (
+              'Ready to tap in for attendance'
+            )}
+          </p>
         </div>
 
         <div className="p-4 sm:p-5">
