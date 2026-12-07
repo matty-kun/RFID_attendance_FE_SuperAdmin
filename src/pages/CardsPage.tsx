@@ -1293,20 +1293,15 @@ export function CardsPage() {
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={togglingClaimCardId === detail.card.id}
+                <Button
+                  size="sm"
+                  variant={isClaimed ? 'secondary' : 'primary'}
+                  isLoading={togglingClaimCardId === detail.card.id}
+                  leftIcon={!isClaimed ? <CheckCircle2 className="h-3.5 w-3.5" /> : undefined}
                   onClick={() => void handleToggleClaim(detail.card.id, !isClaimed)}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50',
-                    isClaimed
-                      ? 'border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-100'
-                      : 'border-[#7026B7] bg-[#7026B7] text-white hover:bg-[#5B1E96]'
-                  )}
                 >
-                  {togglingClaimCardId === detail.card.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   {isClaimed ? 'Mark Unclaimed' : 'Mark as Claimed'}
-                </button>
+                </Button>
               </div>
             );
           })()}
