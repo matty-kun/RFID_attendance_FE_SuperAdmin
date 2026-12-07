@@ -27,6 +27,7 @@ import {
   GraduationCap,
   Users,
   UserCheck,
+  UserRound,
   Archive,
   ArrowDownAZ,
   Link2Off,
@@ -202,14 +203,6 @@ export const StudentsView: React.FC = () => {
   }, [selectedStudentForProfile, students]);
 
   const yearLabel = formatYearLevel;
-
-  const initials = (fullName: string) =>
-    fullName
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0].toUpperCase())
-      .join('');
 
   return (
     <div className="mx-auto w-full max-w-[1180px] space-y-5 text-slate-900">
@@ -549,8 +542,8 @@ export const StudentsView: React.FC = () => {
                             className="h-8 w-8 shrink-0 rounded-full object-cover group-hover:scale-105 transition-transform border border-brand-200/50 shadow-xs"
                           />
                         ) : (
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[10px] font-extrabold text-brand-700 group-hover:scale-105 transition-transform border border-brand-200/50">
-                            {initials(student.name)}
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700 group-hover:scale-105 transition-transform border border-brand-200/50">
+                            <UserRound className="h-4 w-4" />
                           </span>
                         )}
                         <div>
