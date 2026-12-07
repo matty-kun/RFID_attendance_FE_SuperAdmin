@@ -19,9 +19,9 @@ export function DefaultAvatar({ className = 'h-8 w-8' }: DefaultAvatarProps) {
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <rect width="100" height="100" fill="#B8B8C0" />
-        <circle cx="50" cy="39" r="17" fill="#F8FAFC" />
-        <circle cx="50" cy="94" r="34" fill="#F8FAFC" />
+        <rect width="100" height="100" fill="#EFE5FA" />
+        <circle cx="50" cy="39" r="17" fill="#8B49CC" />
+        <circle cx="50" cy="94" r="34" fill="#8B49CC" />
       </g>
     </svg>
   );
