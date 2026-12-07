@@ -742,14 +742,7 @@ export function CardsPage() {
             className={cn(cellClasses, 'cursor-pointer focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#7026B7]')}
           >
             {isActive && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7026B7]" />}
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-[#756883]">{item.label}</p>
-              {isActive && (
-                <span className="rounded-full bg-[#F2E9FC] px-1.5 py-0.5 text-[10px] font-bold text-[#7026B7]">
-                  Filtered
-                </span>
-              )}
-            </div>
+            <p className="text-xs font-medium text-[#756883]">{item.label}</p>
             <p className={cn('mt-1 text-2xl font-extrabold tabular-nums', item.color)}>
               {item.count !== undefined ? item.count.toLocaleString() : '—'}
             </p>

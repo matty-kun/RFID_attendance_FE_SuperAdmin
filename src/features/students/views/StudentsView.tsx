@@ -338,14 +338,7 @@ export const StudentsView: React.FC = () => {
           {cardStatusFilter === 'without_card' && (
             <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-[#7026B7]" />
           )}
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-500">Students without cards</p>
-            {cardStatusFilter === 'without_card' && (
-              <span className="rounded-full bg-[#F2E9FC] px-1.5 py-0.5 text-[10px] font-bold text-[#7026B7]">
-                Filtered
-              </span>
-            )}
-          </div>
+          <p className="text-xs font-medium text-slate-500">Students without cards</p>
           <div className="flex items-baseline gap-2 mt-1">
             <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
               {isLoading && students.length === 0 ? '—' : studentStats.without_cards.toLocaleString()}
