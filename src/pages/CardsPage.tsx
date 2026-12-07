@@ -28,7 +28,7 @@ import hawiBrokenCard from '../assets/illustrations/Hawi Broken Card.png';
 import hawiTrash from '../assets/illustrations/Hawi Trash Can.png';
 
 type Status = 'available' | 'issued' | 'lost' | 'damaged' | 'archived';
-type Assignment = { id: string; student_id: string | null; student_number: string; student_name: string; issued_at: string; ended_at: string | null; end_reason: string | null; avatar_url?: string | null; course?: string | null; year_level?: number | null };
+type Assignment = { id: string; student_id: string | null; student_number: string; student_name: string; issued_at: string; ended_at: string | null; end_reason: string | null; claimed_at?: string | null; claimed_by?: string | null; avatar_url?: string | null; course?: string | null; year_level?: number | null };
 type Card = { id: string; uid: string; card_number: string; status: Status; created_at: string; holder: Assignment | null };
 type CardSummary = {
   available: number;
@@ -38,6 +38,8 @@ type CardSummary = {
   lost_or_damaged: number;
   archived: number;
   total: number;
+  claimed?: number;
+  unclaimed?: number;
 };
 type CardSummaryResponse = {
   available: number;
@@ -47,7 +49,15 @@ type CardSummaryResponse = {
   lost_or_damaged: number;
   archived?: number;
   total?: number;
+  claimed?: number;
+  unclaimed?: number;
 };
+type ClaimFilter = 'all' | 'claimed' | 'unclaimed';
+const claimFilterOptions: { value: ClaimFilter; label: string }[] = [
+  { value: 'all', label: 'All claim states' },
+  { value: 'claimed', label: 'Claimed' },
+  { value: 'unclaimed', label: 'Unclaimed' },
+];
 type PageSize = 25 | 50 | 100;
 const PAGE_SIZE_OPTIONS: PageSize[] = [25, 50, 100];
 
@@ -117,6 +127,8 @@ export function CardsPage() {
   const [pageSize, setPageSize] = useState<PageSize>(25);
   const [pageJump, setPageJump] = useState('');
   const [status, setStatus] = useState<Status | 'all'>('all');
+  const [claimFilter, setClaimFilter] = useState<ClaimFilter>('all');
+  const [togglingClaimCardId, setTogglingClaimCardId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [sortField, setSortField] = useState<'card_number' | 'created_at' | 'status'>('card_number');
@@ -218,7 +230,7 @@ export function CardsPage() {
 
   useEffect(() => {
     setSelectedCardIds([]);
-  }, [page, status, search]);
+  }, [page, status, claimFilter, search]);
 
   const selectedCards = cards.filter(c => selectedCardIds.includes(c.id));
   const allVisibleSelected = cards.length > 0 && cards.every(c => selectedCardIds.includes(c.id));
@@ -227,6 +239,73 @@ export function CardsPage() {
   const canBulkArchive = selectedCards.some(c => c.status === 'available');
   const canBulkRestore = selectedCards.some(c => c.status === 'archived');
   const canBulkReturn = selectedCards.some(c => c.status === 'issued' || c.holder !== null);
+  const canBulkClaim = selectedCards.some(c => c.status === 'issued' && c.holder && !c.holder.claimed_at);
+
+  const handleToggleClaim = async (cardId: string, nextClaimed: boolean) => {
+    if (togglingClaimCardId) return;
+    setTogglingClaimCardId(cardId);
+    try {
+      const res = await request.patch<{
+        card_id: string;
+        assignment_id: string;
+        claimed: boolean;
+        claimed_at: string | null;
+        claimed_by: string | null;
+      }>(`/cards/${cardId}/claim`, { claimed: nextClaimed });
+
+      setCards((prev) =>
+        prev.map((c) =>
+          c.id === cardId && c.holder
+            ? { ...c, holder: { ...c.holder, claimed_at: res.claimed_at, claimed_by: res.claimed_by } }
+            : c
+        )
+      );
+      setDetail((prev) => {
+        if (!prev || prev.card.id !== cardId) return prev;
+        return {
+          ...prev,
+          assignments: prev.assignments.map((a) =>
+            !a.ended_at ? { ...a, claimed_at: res.claimed_at, claimed_by: res.claimed_by } : a
+          ),
+        };
+      });
+      showToast(
+        nextClaimed ? 'Card marked as claimed by student.' : 'Card marked as unclaimed.',
+        'success'
+      );
+      void loadSummary();
+      if (claimFilter !== 'all') {
+        void load(false);
+      }
+    } catch (e) {
+      showToast(message(e), 'error');
+    } finally {
+      setTogglingClaimCardId(null);
+    }
+  };
+
+  const handleBulkMarkClaimed = async () => {
+    const eligible = selectedCards.filter(c => c.status === 'issued' && c.holder && !c.holder.claimed_at);
+    if (!eligible.length || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      let successCount = 0;
+      for (const card of eligible) {
+        try {
+          await request.patch(`/cards/${card.id}/claim`, { claimed: true });
+          successCount++;
+        } catch {
+          // continue
+        }
+      }
+      showToast(`Marked ${successCount} of ${eligible.length} selected cards as claimed.`, successCount > 0 ? 'success' : 'error');
+      setSelectedCardIds([]);
+      void load(false);
+      void loadSummary();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const runBulkAction = async () => {
     if (!pendingBulkAction || bulkBusy) return;
@@ -309,7 +388,7 @@ export function CardsPage() {
     if (showLoading) setLoading(true);
     try {
       const result = await request.get<{ cards: Card[]; total: number }>(
-        `/cards?page=${page}&limit=${pageSize}&status=${status}&q=${encodeURIComponent(search)}&sortBy=${sortField}&order=${sortDirection}`
+        `/cards?page=${page}&limit=${pageSize}&status=${status}&claimStatus=${claimFilter}&q=${encodeURIComponent(search)}&sortBy=${sortField}&order=${sortDirection}`
       );
       // In-memory natural numeric sort to guarantee perfect 001-999 least-to-greatest order
       const sortedCards = [...(result.cards || [])].sort((a, b) => {
@@ -332,7 +411,7 @@ export function CardsPage() {
     } finally {
       if (showLoading) setLoading(false);
     }
-  }, [page, pageSize, status, search, sortField, sortDirection]);
+  }, [page, pageSize, status, claimFilter, search, sortField, sortDirection]);
   useEffect(() => { void load(); }, [load]);
 
   const toggleCardNumberSort = () => {
@@ -360,6 +439,8 @@ export function CardsPage() {
           lost_or_damaged: raw.lost_or_damaged,
           archived: raw.archived,
           total: raw.total ?? raw.available + raw.issued + raw.lost + raw.damaged + raw.archived,
+          claimed: raw.claimed,
+          unclaimed: raw.unclaimed,
         });
         return;
       }
@@ -629,6 +710,7 @@ export function CardsPage() {
     <div className="flex flex-wrap items-center gap-2">
       <label className="flex h-10 min-w-[230px] flex-1 items-center gap-2 rounded-xl border border-[#E5E0EB] bg-white px-3 focus-within:border-[#7026B7] focus-within:ring-4 focus-within:ring-purple-100 sm:max-w-[320px]"><Search className="h-4 w-4 text-[#756883]" /><input aria-label="Search card number or UID" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search card number or UID" className="w-full bg-transparent text-xs outline-none placeholder:text-[#A59AAB]" /></label>
       <Dropdown value={status} onChange={value => { setStatus(value as Status | 'all'); setPage(1); }} options={statuses} icon={<Filter className="h-4 w-4" />} buttonClassName="min-w-[150px]" />
+      <Dropdown value={claimFilter} onChange={value => { setClaimFilter(value as ClaimFilter); setPage(1); }} options={claimFilterOptions} icon={<CheckCircle2 className="h-4 w-4 text-emerald-600" />} buttonClassName="min-w-[165px]" />
       <Dropdown
         value={`${sortField}:${sortDirection}`}
         onChange={(val) => {
@@ -651,6 +733,16 @@ export function CardsPage() {
       <aside aria-label="Bulk card actions" aria-live="polite" className="flex h-9 w-full shrink-0 gap-1 2xl:absolute 2xl:right-[calc(100%+16px)] 2xl:top-12 2xl:h-auto 2xl:w-32 2xl:flex-col">
         {selectedCards.length > 0 && (
           <>
+            {canBulkClaim && (
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => void handleBulkMarkClaimed()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-40 cursor-pointer"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> Mark claimed
+              </button>
+            )}
             {canBulkReturn && (
               <button
                 type="button"
@@ -820,7 +912,50 @@ export function CardsPage() {
                           <p className="mt-0.5 font-mono text-[10px] text-[#756883]">UID {card.uid}</p>
                         </div>
                       </div>
-                    </td><td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 font-bold capitalize ${statusStyle[card.status]}`}>{card.status}</span></td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E9FC] text-[10px] font-bold text-[#7026B7] group-hover:scale-105 transition-transform">{formatStudentName(card.holder.student_name).split(' ').map(part => part[0]).slice(0, 2).join('')}</span>}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{formatStudentName(card.holder.student_name)}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right"><button type="button" onClick={(e) => { e.stopPropagation(); void openDetail(card); }} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-700 shadow-2xs transition-all hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 cursor-pointer">View History →</button></td></tr>); })}</tbody></table>}
+                    </td><td className="px-4 py-4">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`rounded-full px-2.5 py-1 font-bold capitalize ${statusStyle[card.status]}`}>{card.status}</span>
+                        {card.status === 'issued' && card.holder && (
+                          card.holder.claimed_at ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200/80" title={`Claimed ${date(card.holder.claimed_at)}`}>
+                              <Check className="h-3 w-3" /> Claimed
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200/80">
+                              Unclaimed
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E9FC] text-[10px] font-bold text-[#7026B7] group-hover:scale-105 transition-transform">{formatStudentName(card.holder.student_name).split(' ').map(part => part[0]).slice(0, 2).join('')}</span>}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{formatStudentName(card.holder.student_name)}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {card.status === 'issued' && card.holder && (
+                          <button
+                            type="button"
+                            disabled={togglingClaimCardId === card.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleClaim(card.id, !card.holder?.claimed_at);
+                            }}
+                            title={card.holder.claimed_at ? 'Click to mark as unclaimed' : 'Mark physical card as claimed by student'}
+                            className={cn(
+                              'inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50',
+                              card.holder.claimed_at
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                : 'border-purple-200 bg-[#FAF6FE] text-[#7026B7] hover:bg-[#F2E9FC]'
+                            )}
+                          >
+                            {togglingClaimCardId === card.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="h-3 w-3" />
+                            )}
+                            {card.holder.claimed_at ? 'Claimed' : 'Mark Claimed'}
+                          </button>
+                        )}
+                        <button type="button" onClick={(e) => { e.stopPropagation(); void openDetail(card); }} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-700 shadow-2xs transition-all hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 cursor-pointer">View History →</button>
+                      </div>
+                    </td></tr>); })}</tbody></table>}
     </div>
     </div>
     {!loading && (() => {
@@ -1071,7 +1206,47 @@ export function CardsPage() {
                   <X className="h-5 w-5" />
                 </button>
               </div></div><div className="mt-2 flex justify-center"><div className="relative h-72 w-72 sm:h-80 sm:w-80"><img src={hawiCard} alt="" className="h-full w-full object-contain" /><span className="absolute left-[32%] top-[72%] -rotate-1 whitespace-nowrap font-sans text-sm font-black tracking-wide text-[#24133F] sm:text-base">{detail.card.card_number.replace(/^RFID-/, '')}</span></div></div></div><div className="space-y-6 px-7 pb-10">
-        <div className="border-b border-[#F1EEF4] pb-5"><p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#A59AAB]">Card UID</p><div className="flex items-center justify-between gap-3"><p className="font-mono text-sm font-bold">{detail.card.uid}</p><span className={`rounded-full px-3 py-1 font-bold capitalize ${statusStyle[detail.card.status]}`}>{detail.card.status}</span></div><div className="mt-4 flex flex-wrap gap-2 [&>button]:flex-1 [&>button]:justify-center [&>button]:whitespace-nowrap">{detail.card.status === 'available' && <Button size="sm" leftIcon={<CreditCard className="h-4 w-4" />} onClick={() => void openAction('issue', detail.card)}>Issue card</Button>}{detail.card.status === 'issued' && <Button size="sm" variant="success" leftIcon={<RotateCcw className="h-4 w-4" />} onClick={() => void openAction('return', detail.card)}>Return card</Button>}{['available', 'issued'].includes(detail.card.status) && <><Button size="sm" variant="danger" leftIcon={<ShieldAlert className="h-4 w-4" />} onClick={() => void openAction('lost', detail.card)}>Report lost</Button><Button size="sm" variant="secondary" leftIcon={<CircleAlert className="h-4 w-4" />} onClick={() => void openAction('damaged', detail.card)}>Mark damaged</Button></>}{['lost', 'damaged'].includes(detail.card.status) && <Button size="sm" variant="secondary" leftIcon={<ArchiveRestore className="h-4 w-4" />} onClick={() => void openAction('restore', detail.card)}>Restore to available</Button>}</div></div>
+        <div className="border-b border-[#F1EEF4] pb-5"><p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#A59AAB]">Card UID</p><div className="flex items-center justify-between gap-3"><p className="font-mono text-sm font-bold">{detail.card.uid}</p><span className={`rounded-full px-3 py-1 font-bold capitalize ${statusStyle[detail.card.status]}`}>{detail.card.status}</span></div>
+          {detail.card.status === 'issued' && (() => {
+            const activeAssign = detail.assignments.find((a) => !a.ended_at);
+            if (!activeAssign) return null;
+            const isClaimed = Boolean(activeAssign.claimed_at);
+            return (
+              <div className={cn(
+                'mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5',
+                isClaimed ? 'border-emerald-200 bg-emerald-50/70' : 'border-amber-200 bg-amber-50/70'
+              )}>
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className={cn('h-4 w-4 shrink-0', isClaimed ? 'text-emerald-600' : 'text-amber-600')} />
+                  <div className="min-w-0">
+                    <p className={cn('text-xs font-bold', isClaimed ? 'text-emerald-800' : 'text-amber-900')}>
+                      {isClaimed ? 'Card Claimed by Student' : 'Card Not Yet Claimed'}
+                    </p>
+                    <p className={cn('text-[11px]', isClaimed ? 'text-emerald-700/80' : 'text-amber-800/80')}>
+                      {isClaimed && activeAssign.claimed_at
+                        ? `Claimed on ${date(activeAssign.claimed_at)}`
+                        : 'Click Mark Claimed once handed over to the student.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={togglingClaimCardId === detail.card.id}
+                  onClick={() => void handleToggleClaim(detail.card.id, !isClaimed)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50',
+                    isClaimed
+                      ? 'border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-100'
+                      : 'border-[#7026B7] bg-[#7026B7] text-white hover:bg-[#5B1E96]'
+                  )}
+                >
+                  {togglingClaimCardId === detail.card.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {isClaimed ? 'Mark Unclaimed' : 'Mark as Claimed'}
+                </button>
+              </div>
+            );
+          })()}
+          <div className="mt-4 flex flex-wrap gap-2 [&>button]:flex-1 [&>button]:justify-center [&>button]:whitespace-nowrap">{detail.card.status === 'available' && <Button size="sm" leftIcon={<CreditCard className="h-4 w-4" />} onClick={() => void openAction('issue', detail.card)}>Issue card</Button>}{detail.card.status === 'issued' && <Button size="sm" variant="success" leftIcon={<RotateCcw className="h-4 w-4" />} onClick={() => void openAction('return', detail.card)}>Return card</Button>}{['available', 'issued'].includes(detail.card.status) && <><Button size="sm" variant="danger" leftIcon={<ShieldAlert className="h-4 w-4" />} onClick={() => void openAction('lost', detail.card)}>Report lost</Button><Button size="sm" variant="secondary" leftIcon={<CircleAlert className="h-4 w-4" />} onClick={() => void openAction('damaged', detail.card)}>Mark damaged</Button></>}{['lost', 'damaged'].includes(detail.card.status) && <Button size="sm" variant="secondary" leftIcon={<ArchiveRestore className="h-4 w-4" />} onClick={() => void openAction('restore', detail.card)}>Restore to available</Button>}</div></div>
         {(detail.assignments.length > 0 || detailReady) && (
           <section>
             <div className="flex items-center justify-between mb-2.5">

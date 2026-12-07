@@ -10,6 +10,7 @@ import { toast } from '../../../context';
 import {
   Copy,
   Check,
+  CheckCircle2,
   ChevronDown,
   Unlink,
   X,
@@ -180,6 +181,42 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
   const [isEditingCardNum, setIsEditingCardNum] = useState(false);
   const [editCardNumInput, setEditCardNumInput] = useState('');
   const [isSavingCardNum, setIsSavingCardNum] = useState(false);
+  const [isTogglingClaim, setIsTogglingClaim] = useState(false);
+
+  const handleToggleStudentCardClaim = async () => {
+    if (!currentStudent?.rfid_uid || isTogglingClaim) return;
+    setIsTogglingClaim(true);
+    try {
+      let cardId = currentStudent.card_id ?? null;
+      if (!cardId) {
+        const lookup = await request.get<{ card: { id: string; claimed_at?: string | null } | null }>(
+          `/cards/lookup/${encodeURIComponent(currentStudent.rfid_uid)}`
+        );
+        cardId = lookup?.card?.id ?? null;
+      }
+      if (!cardId) {
+        toast.error('Card record not found in inventory.');
+        return;
+      }
+      const nextClaimed = !currentStudent.card_claimed_at;
+      const res = await request.patch<{ claimed: boolean; claimed_at: string | null }>(
+        `/cards/${cardId}/claim`,
+        { claimed: nextClaimed }
+      );
+      setLocalStudent((prev) =>
+        prev ? { ...prev, card_id: cardId, card_claimed_at: res.claimed_at } : null
+      );
+      toast.success(
+        nextClaimed
+          ? `Marked ${currentStudent.card_number || 'RFID card'} as claimed by student!`
+          : 'Marked RFID card as unclaimed.'
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error?.message || err?.message || 'Failed to update claim status.');
+    } finally {
+      setIsTogglingClaim(false);
+    }
+  };
 
   const handleSaveStudentCardNumber = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -968,6 +1005,18 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                       <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
                         Active
                       </span>
+                      {currentStudent.card_claimed_at ? (
+                        <span
+                          className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700"
+                          title={`Claimed on ${new Date(currentStudent.card_claimed_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })}`}
+                        >
+                          <Check className="h-2.5 w-2.5" /> Claimed
+                        </span>
+                      ) : (
+                        <span className="rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
+                          Unclaimed
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -981,7 +1030,26 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isTogglingClaim}
+                    onClick={() => void handleToggleStudentCardClaim()}
+                    title={currentStudent.card_claimed_at ? 'Click to mark card as unclaimed' : 'Mark physical card as claimed by student'}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                      currentStudent.card_claimed_at
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                        : 'border-purple-200 bg-[#FAF6FE] text-[#7026B7] hover:bg-[#F2E9FC]'
+                    }`}
+                  >
+                    {isTogglingClaim ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
+                    {currentStudent.card_claimed_at ? 'Claimed' : 'Mark Claimed'}
+                  </button>
+
                   {!isScanningCard && (
                     <Button
                       variant="primary"
