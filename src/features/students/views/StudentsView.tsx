@@ -237,27 +237,29 @@ export const StudentsView: React.FC = () => {
           <p className="text-[11px] text-slate-400 mt-0.5">Total students currently enrolled</p>
         </div>
 
-        <div className="p-4 sm:p-5">
-          <p className="text-xs font-medium text-slate-500">Students with cards</p>
-          <div className="flex items-baseline gap-2 mt-1">
-            <span className="text-2xl font-bold tracking-tight text-emerald-600 tabular-nums">
-              {isLoading && students.length === 0 ? '—' : studentStats.with_cards.toLocaleString()}
-            </span>
-            <span className="text-[11px] font-semibold text-emerald-700">
-              {studentStats.active > 0 ? `${Math.round((studentStats.with_cards / studentStats.active) * 100)}%` : '0%'}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            {studentTab === 'active' && !isLoading && (claimedCardCount > 0 || unclaimedCardCount > 0) ? (
-              <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
-                <span className="font-semibold text-emerald-700">{claimedCardCount.toLocaleString()} claimed</span>
-                <span>·</span>
-                <span className="font-semibold text-amber-700">{unclaimedCardCount.toLocaleString()} not claimed</span>
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500">Students with cards</p>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="text-2xl font-bold tracking-tight text-emerald-600 tabular-nums">
+                {isLoading && students.length === 0 ? '—' : studentStats.with_cards.toLocaleString()}
               </span>
-            ) : (
-              'Ready to tap in for attendance'
-            )}
-          </p>
+              <span className="text-[11px] font-semibold text-emerald-700">
+                {studentStats.active > 0 ? `${Math.round((studentStats.with_cards / studentStats.active) * 100)}%` : '0%'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-0.5">Ready to tap in for attendance</p>
+          </div>
+          {studentTab === 'active' && !isLoading && (claimedCardCount > 0 || unclaimedCardCount > 0) && (
+            <div className="flex shrink-0 flex-col items-end gap-1.5">
+              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 tabular-nums">
+                {claimedCardCount.toLocaleString()} Claimed
+              </span>
+              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 tabular-nums">
+                {unclaimedCardCount.toLocaleString()} Not claimed
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="p-4 sm:p-5">

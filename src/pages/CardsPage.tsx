@@ -998,28 +998,23 @@ export function CardsPage() {
                       </div>
                     </td><td className="px-4 py-4">{card.holder ? <div className="flex items-center gap-2.5">{card.holder.avatar_url ? <img src={card.holder.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover group-hover:scale-105 transition-transform" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F2E9FC] text-[10px] font-bold text-[#7026B7] group-hover:scale-105 transition-transform">{formatStudentName(card.holder.student_name).split(' ').map(part => part[0]).slice(0, 2).join('')}</span>}<span><span className="block font-semibold group-hover:text-[#7026B7] transition-colors">{formatStudentName(card.holder.student_name)}</span><span className="text-[#756883]">{card.holder.student_number}</span></span></div> : <span className="text-[#A59AAB]">No current holder</span>}</td><td className="px-4 py-4 text-[#756883]">{date(card.created_at)}</td><td className="px-4 py-4 text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
-                        {card.status === 'issued' && card.holder && (
+                        {card.status === 'issued' && card.holder && !card.holder.claimed_at && (
                           <button
                             type="button"
                             disabled={togglingClaimCardId === card.id}
                             onClick={(e) => {
                               e.stopPropagation();
-                              void handleToggleClaim(card.id, !card.holder?.claimed_at);
+                              void handleToggleClaim(card.id, true);
                             }}
-                            title={card.holder.claimed_at ? 'Click to mark as unclaimed' : 'Mark physical card as claimed by student'}
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50',
-                              card.holder.claimed_at
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                : 'border-purple-200 bg-[#FAF6FE] text-[#7026B7] hover:bg-[#F2E9FC]'
-                            )}
+                            title="Mark physical card as claimed by student"
+                            className="inline-flex items-center gap-1 rounded-xl border border-purple-200 bg-[#FAF6FE] px-2.5 py-1 text-[11px] font-bold text-[#7026B7] transition-all hover:bg-[#F2E9FC] cursor-pointer disabled:opacity-50"
                           >
                             {togglingClaimCardId === card.id ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
                             ) : (
                               <CheckCircle2 className="h-3 w-3" />
                             )}
-                            {card.holder.claimed_at ? 'Claimed' : 'Mark Claimed'}
+                            Mark Claimed
                           </button>
                         )}
                         <button type="button" onClick={(e) => { e.stopPropagation(); void openDetail(card); }} className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-bold text-slate-700 shadow-2xs transition-all hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 cursor-pointer">View History →</button>
