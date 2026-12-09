@@ -34,15 +34,78 @@ export interface BulkPhotoParseResult {
 }
 
 const SUPPORTED_EXTENSIONS = /\.(jpe?g|png|webp|jfif)$/i;
+const KNOWN_NON_IMAGE_EXTENSIONS = /\.(pdf|docx?|xlsx?|pptx?|txt|csv|gdoc|gsheet|gslides|gform|mp4|mov|mp3|zip|rar|7z|exe|lnk|ini|ds_store)$/i;
+
+/**
+ * Detects JPEG, PNG, or WebP from the file's leading magic bytes so Google Drive
+ * photos renamed without a file extension (e.g. "Barera, Nhoimei K") are still imported.
+ */
+export async function detectImageMimeFromBlob(blob: Blob): Promise<string | null> {
+  try {
+    const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    if (header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
+      return 'image/jpeg';
+    }
+    if (
+      header.length >= 8 &&
+      header[0] === 0x89 &&
+      header[1] === 0x50 &&
+      header[2] === 0x4e &&
+      header[3] === 0x47 &&
+      header[4] === 0x0d &&
+      header[5] === 0x0a &&
+      header[6] === 0x1a &&
+      header[7] === 0x0a
+    ) {
+      return 'image/png';
+    }
+    if (
+      header.length >= 12 &&
+      header[0] === 0x52 &&
+      header[1] === 0x49 &&
+      header[2] === 0x46 &&
+      header[3] === 0x46 &&
+      header[8] === 0x57 &&
+      header[9] === 0x45 &&
+      header[10] === 0x42 &&
+      header[11] === 0x50
+    ) {
+      return 'image/webp';
+    }
+  } catch {
+    // ignore read failures
+  }
+  return null;
+}
+
+export async function isSupportedImageFile(name: string, blob: Blob): Promise<{ supported: boolean; mimeType: string }> {
+  const baseName = name.split(/[/\\]/).pop() || name;
+  if (!baseName || baseName.startsWith('._') || baseName.toLowerCase() === '.ds_store') {
+    return { supported: false, mimeType: '' };
+  }
+  if (SUPPORTED_EXTENSIONS.test(baseName)) {
+    return { supported: true, mimeType: blob.type || getMimeTypeFromFilename(baseName) };
+  }
+  if (KNOWN_NON_IMAGE_EXTENSIONS.test(baseName)) {
+    return { supported: false, mimeType: '' };
+  }
+  if (blob.type && /^image\/(jpe?g|png|webp)$/i.test(blob.type)) {
+    return { supported: true, mimeType: blob.type };
+  }
+  const sniffed = await detectImageMimeFromBlob(blob);
+  if (sniffed) {
+    return { supported: true, mimeType: sniffed };
+  }
+  return { supported: false, mimeType: '' };
+}
 
 export function extractStudentIdFromFilename(rawName: string): string {
-  // Strip any directory paths (from zip archives or folder drops)
-  const baseName = rawName.split(/[/\\]/).pop() || rawName;
+  // Strip any directory paths (from zip archives or folder drops) and surrounding whitespace
+  const baseName = (rawName.split(/[/\\]/).pop() || rawName).trim();
   // Strip one or more trailing image extensions (e.g. ".jpg", ".jpg.jpg", ".JPG", ".jfif")
   const withoutImageExts = baseName.replace(/(?:\.(?:jpe?g|png|webp|jfif))+$/i, '');
-  // Fall back to stripping any single generic extension for non-image test inputs
-  const withoutExt = withoutImageExts === baseName ? baseName.replace(/\.[^/.]+$/, '') : withoutImageExts;
-  return withoutExt.trim();
+  // Preserve extensionless names with dots like "Name. Jr" or "Name. Jatico"
+  return withoutImageExts.trim();
 }
 
 export function getMimeTypeFromFilename(fileName: string): string {
@@ -268,7 +331,10 @@ export function findStudentByName(
   existingStudents: MinimalStudentForMatching[]
 ): MinimalStudentForMatching | undefined {
   if (!rawCandidate || existingStudents.length === 0) return undefined;
-  const cleaned = stripCopySuffix(rawCandidate).replace(/\.+$/, '').trim();
+  const cleaned = stripCopySuffix(rawCandidate)
+    .replace(/[-.\s]+(?:bsit|bscs|bsis|bscpe|bsece)(?:\s*[-–]?\s*[1-4])?$/i, '')
+    .replace(/\.+$/, '')
+    .trim();
   if (!cleaned || /^\d[\d\s-]*$/.test(cleaned)) return undefined;
 
   const preparedStudents: PreparedStudentName[] = existingStudents
@@ -641,16 +707,18 @@ export async function parsePhotoFiles(
 
   for (let i = 0; i < files.length; i++) {
     const { name, blob } = files[i];
-    if (!SUPPORTED_EXTENSIONS.test(name)) continue;
+    const check = await isSupportedImageFile(name, blob);
+    if (!check.supported) continue;
 
+    const typedBlob = blob.type ? blob : new Blob([blob], { type: check.mimeType });
     const candidateId = extractStudentIdFromFilename(name);
     const matched = findStudentMatch(candidateId, studentIdMap, rfidMap, existingStudents);
     const isNewMatch = Boolean(matched && !matched.avatar_url);
-    const base64Data = isNewMatch ? await compressAvatarBlob(blob) : '';
-    const previewUrl = URL.createObjectURL(blob);
+    const base64Data = isNewMatch ? await compressAvatarBlob(typedBlob) : '';
+    const previewUrl = URL.createObjectURL(typedBlob);
     const mimeType = isNewMatch && base64Data.startsWith('data:image/jpeg')
       ? 'image/jpeg'
-      : blob.type || getMimeTypeFromFilename(name);
+      : check.mimeType || getMimeTypeFromFilename(name);
 
     let status: PhotoMatchStatus = 'unmatched';
     let errorReason: string | undefined = undefined;
@@ -677,7 +745,7 @@ export async function parsePhotoFiles(
       mimeType,
       previewUrl,
       base64Data,
-      rawBlob: matched ? blob : undefined,
+      rawBlob: matched ? typedBlob : undefined,
       status,
       matchedStudent: matched,
       errorReason,
@@ -709,21 +777,21 @@ export async function parseZipArchive(
 
   const entries: Array<{ name: string; file: JSZip.JSZipObject }> = [];
   zip.forEach((relativePath, zipEntry) => {
-    // Ignore folders and macOS metadata files
+    // Ignore folders, macOS metadata, and known non-image files; allow extensionless files for magic-byte sniffing
     if (
       !zipEntry.dir &&
       !relativePath.startsWith('__MACOSX') &&
       !relativePath.includes('/.') &&
-      SUPPORTED_EXTENSIONS.test(relativePath)
+      !KNOWN_NON_IMAGE_EXTENSIONS.test(relativePath)
     ) {
       entries.push({ name: relativePath, file: zipEntry });
     }
   });
 
   for (const entry of entries) {
-    const mimeType = getMimeTypeFromFilename(entry.name);
     const blob = await entry.file.async('blob');
-    const typedBlob = new Blob([blob], { type: mimeType });
+    const mimeType = SUPPORTED_EXTENSIONS.test(entry.name) ? getMimeTypeFromFilename(entry.name) : '';
+    const typedBlob = mimeType ? new Blob([blob], { type: mimeType }) : blob;
     files.push({ name: entry.name, blob: typedBlob });
   }
 

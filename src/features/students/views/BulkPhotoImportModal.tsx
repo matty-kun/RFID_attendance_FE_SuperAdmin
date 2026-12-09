@@ -86,6 +86,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [allowOverwrite, setAllowOverwrite] = useState(false);
   const [isProcessingFiles, setIsProcessingFiles] = useState(false);
+  const [processingLabel, setProcessingLabel] = useState('Scanning and matching student photos…');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -135,6 +136,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
     if (!fileArray.length) return;
 
     setIsProcessingFiles(true);
+    setProcessingLabel(`Scanning ${fileArray.length} file${fileArray.length === 1 ? '' : 's'} and matching students…`);
     setUploadSummary(null);
 
     try {
@@ -152,6 +154,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
       const isZip = fileArray.length === 1 && fileArray[0].name.toLowerCase().endsWith('.zip');
 
       if (isZip) {
+        setProcessingLabel('Extracting ZIP archive and matching students…');
         const result = await parseZipArchive(fileArray[0], rosterToMatch);
         setPhotos(result.photos);
         if (result.photos.length === 0) {
@@ -160,17 +163,14 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
           toast.success(`Found ${result.photos.length} photo(s) in ZIP archive.`);
         }
       } else {
-        const imageFiles = fileArray
-          .filter((f) => /\.(jpe?g|png|webp|jfif)$/i.test(f.name))
-          .map((f) => ({ name: f.name, blob: f }));
-
-        if (!imageFiles.length) {
-          toast.error('No supported image files selected (.jpg, .png, .webp).');
+        // Pass all files through parsePhotoFiles — it detects JPEG/PNG/WebP even when renamed without extensions
+        const candidateFiles = fileArray.map((f) => ({ name: f.name, blob: f }));
+        const result = await parsePhotoFiles(candidateFiles, rosterToMatch);
+        if (!result.photos.length) {
+          toast.error('No supported image files found (.jpg, .png, .webp).');
           setIsProcessingFiles(false);
           return;
         }
-
-        const result = await parsePhotoFiles(imageFiles, rosterToMatch);
         setPhotos(result.photos);
         toast.success(`Loaded ${result.photos.length} photo(s).`);
       }
@@ -298,7 +298,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
         )}
 
         {/* Upload Zone */}
-        {photos.length === 0 && !uploadSummary && (
+        {photos.length === 0 && !uploadSummary && !isProcessingFiles && (
           <div className="space-y-3">
           <div
             onDragOver={(e) => {
@@ -309,10 +309,19 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
             onDrop={(e) => {
               e.preventDefault();
               setIsDragging(false);
+              setIsProcessingFiles(true);
+              setProcessingLabel('Reading dropped folder and scanning photos…');
               void (async () => {
-                const droppedFiles = await extractFilesFromDataTransfer(e.dataTransfer);
-                if (droppedFiles.length > 0) {
-                  await handleProcessFiles(droppedFiles);
+                try {
+                  const droppedFiles = await extractFilesFromDataTransfer(e.dataTransfer);
+                  if (droppedFiles.length > 0) {
+                    await handleProcessFiles(droppedFiles);
+                  } else {
+                    setIsProcessingFiles(false);
+                  }
+                } catch {
+                  setIsProcessingFiles(false);
+                  toast.error('Failed to read dropped files. Please try again.');
                 }
               })();
             }}
@@ -427,9 +436,18 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
 
         {/* Processing Spinner */}
         {isProcessingFiles && (
-          <div className="flex flex-col items-center justify-center py-10 text-center">
-            <Loader2 className="h-8 w-8 animate-spin text-[#7026B7] mb-2" />
-            <p className="text-xs font-semibold text-[#756883]">Extracting and matching student photos…</p>
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-col items-center justify-center rounded-2xl border border-[#E9DCFA] bg-[#FAF6FE] py-14 px-6 text-center"
+          >
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-xs border border-[#E9DCFA] mb-3">
+              <Loader2 className="h-6 w-6 animate-spin text-[#7026B7]" />
+            </div>
+            <p className="text-sm font-bold text-[#24133F]">{processingLabel}</p>
+            <p className="mt-1 text-xs text-[#756883]">
+              Reading folders, checking image formats, and pairing students…
+            </p>
           </div>
         )}
 
