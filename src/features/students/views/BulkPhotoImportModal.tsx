@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   UploadCloud,
   FolderOpen,
+  HelpCircle,
+  ExternalLink,
   Check,
 } from 'lucide-react';
 import { Modal } from '../../../components/common/Modal';
@@ -87,6 +89,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [showDriveGuide, setShowDriveGuide] = useState(false);
   const [uploadSummary, setUploadSummary] = useState<{ success: number; failed: number } | null>(null);
   const [fallbackRoster, setFallbackRoster] = useState<MinimalStudentForMatching[]>([]);
 
@@ -111,6 +114,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
     setIsUploading(false);
     setUploadProgress(null);
     setIsDragging(false);
+    setShowDriveGuide(false);
     setUploadSummary(null);
   };
 
@@ -295,6 +299,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
 
         {/* Upload Zone */}
         {photos.length === 0 && !uploadSummary && (
+          <div className="space-y-3">
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -387,6 +392,52 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
                 e.target.value = '';
               }}
             />
+          </div>
+
+          <div className="flex flex-col items-center">
+            <button
+              type="button"
+              onClick={() => setShowDriveGuide((prev) => !prev)}
+              aria-expanded={showDriveGuide}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E0EB] bg-white px-3 py-1.5 text-xs font-bold text-[#7026B7] shadow-2xs transition-colors hover:border-[#C9B3E8] hover:bg-[#FAF6FE] cursor-pointer"
+            >
+              <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{showDriveGuide ? 'Hide Google Drive sync guide' : 'How to sync from Google Drive?'}</span>
+            </button>
+
+            {showDriveGuide && (
+              <div className="mt-3 w-full rounded-2xl border border-[#E9DCFA] bg-[#FAF6FE] p-4 text-left text-xs text-[#24133F]">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <p className="font-extrabold text-[#24133F]">
+                    Sync Photos Directly from Google Drive (No Zipping Needed)
+                  </p>
+                  <a
+                    href="https://www.google.com/drive/download/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-bold text-[#7026B7] hover:underline shrink-0"
+                  >
+                    Download Drive
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+                <ol className="space-y-2 text-[11px] text-[#5B4D6B] list-decimal list-inside">
+                  <li>
+                    <strong className="text-[#24133F]">Install Google Drive for Desktop</strong> on your PC and sign in. Click <strong>Skip</strong> on the Documents/Desktop backup screen.
+                  </li>
+                  <li>
+                    <strong className="text-[#24133F]">Add a shortcut to the shared folder:</strong> in Google Drive web, open <em>Shared with me</em> → right-click the photos folder → <strong>Organize → Add shortcut → My Drive</strong>.
+                  </li>
+                  <li>
+                    <strong className="text-[#24133F]">Open in File Explorer:</strong> go to <code className="rounded bg-white px-1 py-0.5 font-mono text-[10px] text-[#7026B7] border border-[#E5E0EB]">G:\My Drive</code> — all newly uploaded student photos appear there automatically.
+                  </li>
+                  <li>
+                    <strong className="text-[#24133F]">Drag &amp; drop the folder here:</strong> drag the folder straight into the box above. Students who already have photos are skipped automatically.
+                  </li>
+                </ol>
+              </div>
+            )}
+          </div>
           </div>
         )}
 
