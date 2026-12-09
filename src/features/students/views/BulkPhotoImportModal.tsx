@@ -468,9 +468,6 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
                   <h4 className="text-xs font-bold text-[#24133F]">
                     {photos.length} Photo{photos.length === 1 ? '' : 's'} Processed
                   </h4>
-                  <p className="text-[11px] text-[#756883]">
-                    {importablePhotos.length} ready to import · {unmatchedPhotos.length} skipped
-                  </p>
                 </div>
               </div>
 
