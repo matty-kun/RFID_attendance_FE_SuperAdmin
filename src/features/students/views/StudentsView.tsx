@@ -30,6 +30,7 @@ import {
   UserCheck,
   Archive,
   ArrowDownAZ,
+  Layers,
   Link2Off,
   Trash2,
   CheckCircle2,
@@ -102,6 +103,7 @@ export const StudentsView: React.FC = () => {
     return () => { active = false; };
   }, []);
   const [courseFilter, setCourseFilter] = useState('all');
+  const [yearLevelFilter, setYearLevelFilter] = useState('all');
   const [cardStatusFilter, setCardStatusFilter] = useState<'all' | 'with_card' | 'claimed' | 'unclaimed' | 'without_card'>('all');
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [pendingBulkAction, setPendingBulkAction] = useState<BulkStudentAction | null>(null);
@@ -114,7 +116,7 @@ export const StudentsView: React.FC = () => {
   useEffect(() => {
     setSelectedStudentIds([]);
     setBulkFailures([]);
-  }, [page, studentTab, courseFilter, cardStatusFilter, searchQuery]);
+  }, [page, studentTab, courseFilter, yearLevelFilter, cardStatusFilter, searchQuery]);
 
   // Split students into active and archived cohorts
   const activeStudents = useMemo(
@@ -153,6 +155,8 @@ export const StudentsView: React.FC = () => {
     return currentCohort.filter((student) => {
       const matchesCourse = courseFilter === 'all' || areCoursesEqual(student.course, courseFilter);
       if (!matchesCourse) return false;
+      const matchesYear = yearLevelFilter === 'all' || String(student.year_level ?? '') === yearLevelFilter;
+      if (!matchesYear) return false;
       if (cardStatusFilter === 'with_card' && !student.rfid_uid) return false;
       if (cardStatusFilter === 'claimed' && (!student.rfid_uid || !student.card_claimed_at)) return false;
       if (cardStatusFilter === 'unclaimed' && (!student.rfid_uid || Boolean(student.card_claimed_at))) return false;
@@ -165,7 +169,7 @@ export const StudentsView: React.FC = () => {
       const emailMatch = student.email ? student.email.toLowerCase().includes(q) : false;
       return nameMatch || idMatch || rfidMatch || cardNumMatch || emailMatch;
     });
-  }, [currentCohort, courseFilter, cardStatusFilter, searchQuery]);
+  }, [currentCohort, courseFilter, yearLevelFilter, cardStatusFilter, searchQuery]);
   const PAGE_SIZE = 25;
   const totalFiltered = visibleStudents.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
@@ -391,6 +395,19 @@ export const StudentsView: React.FC = () => {
             />
 
             <Dropdown
+              value={yearLevelFilter}
+              onChange={(val) => { setYearLevelFilter(val); setPage(1); }}
+              icon={<Layers className="h-4 w-4" />}
+              options={[
+                { value: 'all', label: 'All Years' },
+                { value: '1', label: '1st Year' },
+                { value: '2', label: '2nd Year' },
+                { value: '3', label: '3rd Year' },
+                { value: '4', label: '4th Year' },
+              ]}
+            />
+
+            <Dropdown
               value={selectedTerm?.id || 'all'}
               onChange={(val) => {
                 if (val === 'all') {
@@ -421,7 +438,7 @@ export const StudentsView: React.FC = () => {
 
             <Dropdown
               value={studentTab}
-              onChange={(val: any) => { setStudentTab(val); setPage(1); setCourseFilter('all'); }}
+              onChange={(val: any) => { setStudentTab(val); setPage(1); setCourseFilter('all'); setYearLevelFilter('all'); }}
               icon={studentTab === 'active' ? <Users className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
               options={[
                 {
@@ -631,7 +648,7 @@ export const StudentsView: React.FC = () => {
                     ? 'Unable to load students'
                     : studentTab === 'archived'
                     ? 'No archived students'
-                    : searchQuery || courseFilter !== 'all'
+                    : searchQuery || courseFilter !== 'all' || yearLevelFilter !== 'all'
                     ? 'No students match your search'
                     : 'No active students found'
                 }
@@ -640,8 +657,8 @@ export const StudentsView: React.FC = () => {
                     ? 'Check your backend connection and try again.'
                     : studentTab === 'archived'
                     ? 'Students you archive will appear here safely preserved.'
-                    : searchQuery || courseFilter !== 'all'
-                    ? 'Try adjusting your search terms or clearing course filters.'
+                    : searchQuery || courseFilter !== 'all' || yearLevelFilter !== 'all'
+                    ? 'Try adjusting your search terms or clearing filters.'
                     : 'Get started by adding a student or importing a bulk CSV roster.'
                 }
                 action={
@@ -651,13 +668,14 @@ export const StudentsView: React.FC = () => {
                         variant: 'primary',
                         onClick: () => void loadStudents(),
                       }
-                    : searchQuery || courseFilter !== 'all'
+                    : searchQuery || courseFilter !== 'all' || yearLevelFilter !== 'all'
                     ? {
                         label: 'Clear Filters',
                         variant: 'secondary',
                         onClick: () => {
                           setSearchQuery('');
                           setCourseFilter('all');
+                          setYearLevelFilter('all');
                           setPage(1);
                         },
                       }
