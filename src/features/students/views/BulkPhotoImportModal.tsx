@@ -319,11 +319,11 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
             className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all ${
               isDragging
                 ? 'border-[#7026B7] bg-purple-50/60'
-                : 'border-slate-300 bg-slate-50/60 hover:border-slate-400 hover:bg-slate-50'
+                : 'border-[#7026B7]/45 bg-white hover:border-[#7026B7] hover:bg-purple-50/20'
             }`}
           >
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F3EBF9] text-[#7026B7] shadow-xs mb-3">
-              <UploadCloud className="h-7 w-7" />
+            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-purple-100 text-[#7026B7] mb-2.5">
+              <UploadCloud className="h-5 w-5" />
             </div>
 
             <h3 className="text-sm font-bold text-[#24133F]">
@@ -331,39 +331,35 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
             </h3>
 
             <p className="mt-1 text-xs text-[#756883] max-w-md">
-              Photos pair automatically by <strong>Student Name</strong> or <strong>ID</strong>.
-              Students who already have a photo are skipped unless you choose to replace them.
+              Accepts <span className="font-semibold text-[#24133F]">folders, .zip, .jpg, .png, .webp</span> · Pairs by Student Name or ID and skips existing photos by default
             </p>
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                leftIcon={<FolderOpen className="h-4 w-4" />}
+              <button
+                type="button"
                 onClick={() => folderInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E5E0EB] px-4 py-2 text-xs font-semibold text-[#24133F] hover:bg-slate-50 transition-colors shadow-2xs active:scale-95 cursor-pointer"
               >
+                <FolderOpen className="h-3.5 w-3.5" />
                 Choose Folder
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                leftIcon={<UploadCloud className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E5E0EB] px-4 py-2 text-xs font-semibold text-[#7026B7] hover:bg-purple-50/50 transition-colors shadow-2xs active:scale-95 cursor-pointer"
               >
+                <UploadCloud className="h-3.5 w-3.5" />
                 Choose Files or .ZIP
-              </Button>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] text-[#A59AAB]">
-              <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
-                Folders &amp; Subfolders
-              </span>
-              <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
-                .ZIP Archive
-              </span>
-              <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
-                .JPG · .PNG · .WEBP
-              </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDriveGuide((prev) => !prev)}
+                aria-expanded={showDriveGuide}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E5E0EB] px-4 py-2 text-xs font-semibold text-[#756883] hover:text-[#24133F] transition-colors shadow-2xs active:scale-95 cursor-pointer"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                {showDriveGuide ? 'Hide Drive guide' : 'Google Drive guide'}
+              </button>
             </div>
 
             <input
@@ -394,19 +390,8 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
             />
           </div>
 
-          <div className="flex flex-col items-center">
-            <button
-              type="button"
-              onClick={() => setShowDriveGuide((prev) => !prev)}
-              aria-expanded={showDriveGuide}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E0EB] bg-white px-3 py-1.5 text-xs font-bold text-[#7026B7] shadow-2xs transition-colors hover:border-[#C9B3E8] hover:bg-[#FAF6FE] cursor-pointer"
-            >
-              <HelpCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{showDriveGuide ? 'Hide Google Drive sync guide' : 'How to sync from Google Drive?'}</span>
-            </button>
-
-            {showDriveGuide && (
-              <div className="mt-3 w-full rounded-2xl border border-[#E9DCFA] bg-[#FAF6FE] p-4 text-left text-xs text-[#24133F]">
+          {showDriveGuide && (
+              <div className="w-full rounded-2xl border border-[#E9DCFA] bg-[#FAF6FE] p-4 text-left text-xs text-[#24133F]">
                 <div className="flex items-center justify-between gap-2 mb-2.5">
                   <p className="font-extrabold text-[#24133F]">
                     Sync Photos Directly from Google Drive (No Zipping Needed)
@@ -436,8 +421,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
                   </li>
                 </ol>
               </div>
-            )}
-          </div>
+          )}
           </div>
         )}
 
