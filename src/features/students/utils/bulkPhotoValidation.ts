@@ -158,7 +158,8 @@ export async function compressAvatarBlob(
   }
 }
 
-const NAME_SUFFIX_TOKENS = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v', 'vi']);
+// Exclude single-letter 'v' so middle initial "V." (Verano, Vargas, etc.) is never mistaken for Roman numeral V
+const NAME_SUFFIX_TOKENS = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'vi']);
 
 function normalizeTextTokens(raw: string): string[] {
   return raw
@@ -198,22 +199,28 @@ function endsWithTokens(haystack: string[], suffix: string[]): boolean {
   return suffix.every((tok, idx) => haystack[offset + idx] === tok);
 }
 
-function levenshteinDistance(a: string, b: string): number {
+function damerauLevenshteinDistance(a: string, b: string): number {
   if (a === b) return 0;
-  if (a.length === 0) return b.length;
-  if (b.length === 0) return a.length;
+  const la = a.length;
+  const lb = b.length;
+  if (la === 0) return lb;
+  if (lb === 0) return la;
 
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const curr = [i];
-    const ca = a.charCodeAt(i - 1);
-    for (let j = 1; j <= b.length; j++) {
-      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
-      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+  const dp: number[][] = Array.from({ length: la + 1 }, () => new Array<number>(lb + 1).fill(0));
+  for (let i = 0; i <= la; i++) dp[i][0] = i;
+  for (let j = 0; j <= lb; j++) dp[0][j] = j;
+
+  for (let i = 1; i <= la; i++) {
+    for (let j = 1; j <= lb; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let val = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        val = Math.min(val, dp[i - 2][j - 2] + 1);
+      }
+      dp[i][j] = val;
     }
-    prev = curr;
   }
-  return prev[b.length];
+  return dp[la][lb];
 }
 
 function tokenSimilarity(a: string, b: string): number {
@@ -221,7 +228,7 @@ function tokenSimilarity(a: string, b: string): number {
   const maxLen = Math.max(a.length, b.length);
   const minLen = Math.min(a.length, b.length);
   if (minLen < 3) return 0;
-  const dist = levenshteinDistance(a, b);
+  const dist = damerauLevenshteinDistance(a, b);
   if (maxLen <= 6 && dist <= 1) return 0.88;
   if (maxLen >= 7 && dist <= 2) return 1 - dist / maxLen;
   return 0;
@@ -445,7 +452,7 @@ export function findStudentByName(
       }
       // Reordered compact match for single-blob no-space filenames (e.g. "corpuzhannahmitz")
       if (candMultiCharTokens.length === 1 && entry.compactCore.length >= 6) {
-        const dist = levenshteinDistance(candCompact, entry.compactCore);
+        const dist = damerauLevenshteinDistance(candCompact, entry.compactCore);
         const maxLen = Math.max(candCompact.length, entry.compactCore.length);
         const compactSim = 1 - dist / maxLen;
         if (compactSim >= 0.82) {
