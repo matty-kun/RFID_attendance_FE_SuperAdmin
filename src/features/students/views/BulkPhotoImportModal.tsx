@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../../../components/common/Modal';
 import { Button } from '../../../components/common/Button';
+import { Checkbox } from '../../../components/common/Checkbox';
 import { toast } from '../../../context';
 import { studentService } from '../services/studentService';
 import {
@@ -540,16 +541,13 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
               </div>
 
               {overwritePhotos.length > 0 && (
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-[#756883] select-none">
-                  <input
-                    type="checkbox"
-                    checked={allowOverwrite}
-                    onChange={(e) => setAllowOverwrite(e.target.checked)}
-                    disabled={isUploading}
-                    className="h-4 w-4 rounded text-[#7026B7] focus:ring-purple-400"
-                  />
-                  <span>Allow replacing existing photos ({overwritePhotos.length})</span>
-                </label>
+                <Checkbox
+                  checked={allowOverwrite}
+                  onChange={(e) => setAllowOverwrite(e.target.checked)}
+                  disabled={isUploading}
+                  label={`Allow replacing existing photos (${overwritePhotos.length})`}
+                  className="font-semibold [&_span]:text-[#756883]"
+                />
               )}
             </div>
 
