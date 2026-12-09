@@ -92,6 +92,7 @@ const ABBR_MAP: Record<string, string> = {
 };
 
 const CUSTOM_COURSES_STORAGE_KEY = 'rfid_custom_courses';
+const REMOVED_LEGACY_COURSES = new Set(['bs business administration', 'bsba']);
 
 export function getCustomCourses(): string[] {
   try {
@@ -99,7 +100,14 @@ export function getCustomCourses(): string[] {
     const raw = localStorage.getItem(CUSTOM_COURSES_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const cleaned = parsed.filter(
+      (item) => typeof item === 'string' && !REMOVED_LEGACY_COURSES.has(normalizeCourse(item).toLowerCase())
+    );
+    if (cleaned.length !== parsed.length) {
+      localStorage.setItem(CUSTOM_COURSES_STORAGE_KEY, JSON.stringify(cleaned));
+    }
+    return cleaned;
   } catch {
     return [];
   }
