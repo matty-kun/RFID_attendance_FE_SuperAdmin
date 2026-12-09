@@ -30,6 +30,50 @@ export interface BulkPhotoImportModalProps {
 
 type FilterTab = 'all' | 'ready' | 'overwrite' | 'unmatched';
 
+async function readEntryFiles(entry: FileSystemEntry): Promise<File[]> {
+  if (entry.isFile) {
+    const fileEntry = entry as FileSystemFileEntry;
+    return new Promise((resolve) => {
+      fileEntry.file(
+        (file) => resolve([file]),
+        () => resolve([])
+      );
+    });
+  }
+  if (entry.isDirectory) {
+    const dirEntry = entry as FileSystemDirectoryEntry;
+    const reader = dirEntry.createReader();
+    const allEntries: FileSystemEntry[] = [];
+    // Chrome returns up to 100 entries per readEntries call; loop until empty
+    while (true) {
+      const batch = await new Promise<FileSystemEntry[]>((resolve) => {
+        reader.readEntries(
+          (entries) => resolve(entries),
+          () => resolve([])
+        );
+      });
+      if (!batch.length) break;
+      allEntries.push(...batch);
+    }
+    const nested = await Promise.all(allEntries.map(readEntryFiles));
+    return nested.flat();
+  }
+  return [];
+}
+
+async function extractFilesFromDataTransfer(dataTransfer: DataTransfer): Promise<File[]> {
+  const items = Array.from(dataTransfer.items || []);
+  const entries = items
+    .map((item) => item.webkitGetAsEntry?.() ?? null)
+    .filter((entry): entry is FileSystemEntry => entry !== null);
+
+  if (entries.length > 0) {
+    const collected = await Promise.all(entries.map(readEntryFiles));
+    return collected.flat();
+  }
+  return Array.from(dataTransfer.files || []);
+}
+
 export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
   isOpen,
   onClose,
@@ -260,9 +304,12 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
             onDrop={(e) => {
               e.preventDefault();
               setIsDragging(false);
-              if (e.dataTransfer.files) {
-                void handleProcessFiles(e.dataTransfer.files);
-              }
+              void (async () => {
+                const droppedFiles = await extractFilesFromDataTransfer(e.dataTransfer);
+                if (droppedFiles.length > 0) {
+                  await handleProcessFiles(droppedFiles);
+                }
+              })();
             }}
             className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all ${
               isDragging
@@ -275,19 +322,12 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
             </div>
 
             <h3 className="text-sm font-bold text-[#24133F]">
-              Drop your photo files here, or{' '}
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="text-[#7026B7] underline hover:text-[#5B1E96] font-extrabold cursor-pointer"
-              >
-                browse files
-              </button>
+              Drop a folder, ZIP, or photos here
             </h3>
 
             <p className="mt-1 text-xs text-[#756883] max-w-md">
-              Select a synced <strong>Google Drive folder</strong>, a <strong>.zip</strong> archive, or multiple photos.
-              Students who already have a photo are skipped automatically unless you enable overwrite.
+              Photos pair automatically by <strong>Student Name</strong> or <strong>ID</strong>.
+              Students who already have a photo are skipped unless you choose to replace them.
             </p>
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -297,7 +337,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
                 leftIcon={<FolderOpen className="h-4 w-4" />}
                 onClick={() => folderInputRef.current?.click()}
               >
-                Select Folder
+                Choose Folder
               </Button>
               <Button
                 variant="ghost"
@@ -305,22 +345,19 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
                 leftIcon={<UploadCloud className="h-4 w-4" />}
                 onClick={() => fileInputRef.current?.click()}
               >
-                Select Files / .ZIP
+                Choose Files or .ZIP
               </Button>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] text-[#A59AAB]">
               <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
-                Folder (incl. Subfolders)
+                Folders &amp; Subfolders
               </span>
               <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
                 .ZIP Archive
               </span>
               <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
-                .JPG / .JPEG
-              </span>
-              <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
-                .PNG / .WEBP
+                .JPG · .PNG · .WEBP
               </span>
             </div>
 
