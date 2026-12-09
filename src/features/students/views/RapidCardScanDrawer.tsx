@@ -502,7 +502,6 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Rapid card scanner"
-      description={`Continuous USB reader capture. ${cardlessStudents.length} student${cardlessStudents.length === 1 ? '' : 's'} awaiting cards.`}
       maxWidth="lg"
       footer={
         <div className="flex items-center justify-between">
@@ -565,23 +564,10 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
                 <span className="text-xs font-semibold text-[#756883]">
                   {orderedQueue.length} student{orderedQueue.length === 1 ? '' : 's'} remaining · A–Z
                 </span>
-                <div className="flex items-center gap-2.5">
-                  {orderedQueue.length > 1 && !pendingNewCard && (
-                    <button
-                      type="button"
-                      onClick={handleSkipCurrent}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0EB] bg-[#FAF8FC] px-2.5 py-1 text-[11px] font-bold text-[#756883] hover:border-[#7026B7] hover:text-[#7026B7] transition-colors cursor-pointer"
-                      title="Move this student to the back of the queue"
-                    >
-                      Skip
-                      <SkipForward className="h-3 w-3" />
-                    </button>
-                  )}
-                  <span className="inline-flex items-center gap-1.5 text-xs text-amber-700 font-semibold">
-                    <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                    Waiting for card tap
-                  </span>
-                </div>
+                <span className="inline-flex items-center gap-1.5 text-xs text-amber-700 font-semibold">
+                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                  Waiting for card tap
+                </span>
               </div>
 
               {/* Hawi side-by-side with student target */}
@@ -592,9 +578,22 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
                   className="h-20 w-20 shrink-0 object-contain drop-shadow-sm select-none"
                 />
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-lg sm:text-xl font-extrabold text-[#24133F] tracking-tight leading-snug truncate">
-                    {currentStudent.name}
-                  </h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-lg sm:text-xl font-extrabold text-[#24133F] tracking-tight leading-snug truncate">
+                      {currentStudent.name}
+                    </h3>
+                    {orderedQueue.length > 1 && !pendingNewCard && (
+                      <button
+                        type="button"
+                        onClick={handleSkipCurrent}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E5E0EB] bg-[#FAF8FC] px-2.5 py-1 text-[11px] font-bold text-[#756883] hover:border-[#7026B7] hover:text-[#7026B7] transition-colors cursor-pointer"
+                        title="Move this student to the back of the queue"
+                      >
+                        Skip
+                        <SkipForward className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
                   <p className="text-xs text-[#756883] font-medium mt-0.5">
                     <span className="font-mono text-[#24133F] font-bold">{currentStudent.student_id}</span>
                     {' · '}
@@ -602,9 +601,6 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
                     {' · '}
                     {formatYearLevel(currentStudent.year_level)}
                   </p>
-                  <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4EFFB] text-[11px] font-bold text-[#7026B7]">
-                    <span>{pendingNewCard ? 'Enter printed card number below' : 'Tap card on USB reader to bind'}</span>
-                  </div>
                 </div>
               </div>
 
@@ -748,7 +744,6 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
               <label htmlFor="usb-scanner-input" className="text-xs font-bold text-[#24133F]">
                 USB scanner listener
               </label>
-              <span className="text-[11px] text-[#756883]">Auto-captures hardware taps</span>
             </div>
             <input
               id="usb-scanner-input"
