@@ -480,6 +480,28 @@ describe('bulkPhotoValidation utility', () => {
       expect(result.photos.map((p) => p.matchedStudent?.id)).toEqual(['st-barera', 'st-diero']);
     });
 
+    it('matches names where Roman numeral III is mistyped as lowercase lll and when DB omits middle name', async () => {
+      const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+      const rosterCases: MinimalStudentForMatching[] = [
+        { id: 'st-cabangal', student_id: '25-2311', name: 'Cabangal, Flavio Labajo' },
+        { id: 'st-lim', student_id: '25-1803', name: 'Raine P. Lim' },
+        { id: 'st-balleser', student_id: '26-1056', name: 'Aihron Gabriel Balleser' },
+      ];
+      const files = [
+        { name: 'CABANGAL FLAVIO lll L', blob: new Blob([jpegBytes]) },
+        { name: 'Lim, Raine P', blob: new Blob([jpegBytes]) },
+        { name: 'Balleser, Aihron Gabriel P', blob: new Blob([jpegBytes]) },
+      ];
+      const result = await parsePhotoFiles(files, rosterCases);
+      expect(result.matchedCount).toBe(3);
+      expect(result.unmatchedCount).toBe(0);
+      expect(result.photos.map((p) => p.matchedStudent?.id)).toEqual([
+        'st-cabangal',
+        'st-lim',
+        'st-balleser',
+      ]);
+    });
+
     it('does not falsely pair single-word filenames or unrelated names', async () => {
       const uniqueRoster = [roster[0], roster[2], roster[4], roster[5]];
       const files = [

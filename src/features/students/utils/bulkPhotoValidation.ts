@@ -221,8 +221,14 @@ export async function compressAvatarBlob(
   }
 }
 
-// Exclude single-letter 'v' so middle initial "V." (Verano, Vargas, etc.) is never mistaken for Roman numeral V
-const NAME_SUFFIX_TOKENS = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'vi']);
+// Exclude single-letter 'v' so middle initial "V." (Verano, Vargas, etc.) is never mistaken for Roman numeral V.
+// Include 'lll' (three lowercase L's) commonly mistyped for Roman numeral III.
+const NAME_SUFFIX_TOKENS = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'vi', 'lll']);
+
+function normalizeSuffixToken(token: string | null): string | null {
+  if (!token) return null;
+  return token === 'lll' ? 'iii' : token;
+}
 
 function normalizeTextTokens(raw: string): string[] {
   return raw
@@ -246,7 +252,7 @@ function stripCopySuffix(raw: string): string {
 
 function splitSuffix(tokens: string[]): { core: string[]; suffix: string | null } {
   if (tokens.length >= 2 && NAME_SUFFIX_TOKENS.has(tokens[tokens.length - 1])) {
-    return { core: tokens.slice(0, -1), suffix: tokens[tokens.length - 1] };
+    return { core: tokens.slice(0, -1), suffix: normalizeSuffixToken(tokens[tokens.length - 1]) };
   }
   return { core: tokens, suffix: null };
 }
@@ -472,7 +478,9 @@ export function findStudentByName(
     if (directExact.length > 1) return undefined;
 
     const { core: candCore, suffix: candSuffix } = splitSuffix(candidateTokens);
-    candidateSuffix = candSuffix ?? candidateTokens.find((t) => NAME_SUFFIX_TOKENS.has(t)) ?? null;
+    candidateSuffix = normalizeSuffixToken(
+      candSuffix ?? candidateTokens.find((t) => NAME_SUFFIX_TOKENS.has(t)) ?? null
+    );
     candidateCoreTokens = candCore.filter((t) => !NAME_SUFFIX_TOKENS.has(t));
 
     // Support "Hannah Mitz B. Corpuz" where single-letter token precedes last name
