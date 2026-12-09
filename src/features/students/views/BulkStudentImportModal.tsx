@@ -43,7 +43,7 @@ const SAMPLE_CSV = `student_id,name,email,course,year_level
 2026-00101,John Christian Doe,john.doe@cite.edu,BS Information Technology,1
 2026-00102,Alyssa Nicole Ramos,alyssa.ramos@cite.edu,BS Computer Science,1
 2026-00103,Joshua Miguel Tan,joshua.tan@cite.edu,BS Information Technology,2
-2026-00104,Bea Patricia Cruz,bea.cruz@cite.edu,BS Business Administration,1
+2026-00104,Bea Patricia Cruz,bea.cruz@cite.edu,BS Computer Engineering,1
 2026-00105,Gabriel Vince Santos,gabriel.santos@cite.edu,BS Information Systems,2`;
 
 export const BulkStudentImportModal: React.FC<BulkStudentImportModalProps> = ({
