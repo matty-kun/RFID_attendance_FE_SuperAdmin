@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   UploadCloud,
+  FolderOpen,
   Check,
 } from 'lucide-react';
 import { Modal } from '../../../components/common/Modal';
@@ -13,6 +14,7 @@ import { Button } from '../../../components/common/Button';
 import { toast } from '../../../context';
 import { studentService } from '../services/studentService';
 import {
+  compressAvatarBlob,
   parsePhotoFiles,
   parseZipArchive,
   type ParsedStudentPhoto,
@@ -36,7 +38,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
 }) => {
   const [photos, setPhotos] = useState<ParsedStudentPhoto[]>([]);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
-  const [allowOverwrite, setAllowOverwrite] = useState(true);
+  const [allowOverwrite, setAllowOverwrite] = useState(false);
   const [isProcessingFiles, setIsProcessingFiles] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
@@ -47,6 +49,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
   const effectiveStudents = existingStudents.length > 0 ? existingStudents : fallbackRoster;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   const resetState = () => {
     // Revoke blob preview URLs to avoid memory leaks
@@ -59,7 +62,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
     });
     setPhotos([]);
     setActiveTab('all');
-    setAllowOverwrite(true);
+    setAllowOverwrite(false);
     setIsProcessingFiles(false);
     setIsUploading(false);
     setUploadProgress(null);
@@ -185,7 +188,13 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
             return;
           }
           try {
-            await studentService.uploadAvatar(photo.matchedStudent.id, photo.base64Data);
+            const payloadBase64 =
+              photo.base64Data || (photo.rawBlob ? await compressAvatarBlob(photo.rawBlob) : '');
+            if (!payloadBase64) {
+              failCount++;
+              return;
+            }
+            await studentService.uploadAvatar(photo.matchedStudent.id, payloadBase64);
             successCount++;
           } catch (uploadErr) {
             failCount++;
@@ -272,16 +281,38 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
                 onClick={() => fileInputRef.current?.click()}
                 className="text-[#7026B7] underline hover:text-[#5B1E96] font-extrabold cursor-pointer"
               >
-                browse
+                browse files
               </button>
             </h3>
 
             <p className="mt-1 text-xs text-[#756883] max-w-md">
-              Upload a <strong>.zip</strong> archive of images or select multiple photos at once.
-              Name files by <strong>Student Name</strong> (e.g. <code>Corpuz, Hannah Mitz B.jpg</code>) or <strong>Student ID</strong> (e.g. <code>2026-00101.jpg</code>).
+              Select a synced <strong>Google Drive folder</strong>, a <strong>.zip</strong> archive, or multiple photos.
+              Students who already have a photo are skipped automatically unless you enable overwrite.
             </p>
 
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<FolderOpen className="h-4 w-4" />}
+                onClick={() => folderInputRef.current?.click()}
+              >
+                Select Folder
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                leftIcon={<UploadCloud className="h-4 w-4" />}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Select Files / .ZIP
+              </Button>
+            </div>
+
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] text-[#A59AAB]">
+              <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
+                Folder (incl. Subfolders)
+              </span>
               <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
                 .ZIP Archive
               </span>
@@ -289,10 +320,7 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
                 .JPG / .JPEG
               </span>
               <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
-                .PNG
-              </span>
-              <span className="rounded-lg bg-white border border-[#E5E0EB] px-2.5 py-1 font-semibold text-[#756883]">
-                .WEBP
+                .PNG / .WEBP
               </span>
             </div>
 
@@ -306,6 +334,20 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
                 if (e.target.files) {
                   void handleProcessFiles(e.target.files);
                 }
+                e.target.value = '';
+              }}
+            />
+            <input
+              ref={folderInputRef}
+              type="file"
+              multiple
+              {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) {
+                  void handleProcessFiles(e.target.files);
+                }
+                e.target.value = '';
               }}
             />
           </div>
