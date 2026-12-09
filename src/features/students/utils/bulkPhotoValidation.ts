@@ -689,7 +689,8 @@ export function findStudentMatch(
  */
 export async function parsePhotoFiles(
   files: Array<{ name: string; blob: Blob }>,
-  existingStudents: MinimalStudentForMatching[]
+  existingStudents: MinimalStudentForMatching[],
+  onProgress?: (processed: number, total: number) => void
 ): Promise<BulkPhotoParseResult> {
   // Build lookup maps by lowercase student_id and rfid_uid
   const studentIdMap = new Map<string, MinimalStudentForMatching>();
@@ -703,54 +704,59 @@ export async function parsePhotoFiles(
     }
   }
 
-  const photos: ParsedStudentPhoto[] = [];
+  // Process files in parallel batches so cloud-streamed Google Drive folders scan quickly.
+  // Image compression is deferred to upload time so scanning 250+ photos finishes in seconds.
+  const CONCURRENCY = 12;
+  const results: Array<ParsedStudentPhoto | null> = new Array(files.length).fill(null);
+  let processed = 0;
 
-  for (let i = 0; i < files.length; i++) {
-    const { name, blob } = files[i];
-    const check = await isSupportedImageFile(name, blob);
-    if (!check.supported) continue;
+  for (let start = 0; start < files.length; start += CONCURRENCY) {
+    const end = Math.min(files.length, start + CONCURRENCY);
+    await Promise.all(
+      files.slice(start, end).map(async ({ name, blob }, offset) => {
+        const i = start + offset;
+        const check = await isSupportedImageFile(name, blob);
+        processed++;
+        onProgress?.(processed, files.length);
+        if (!check.supported) return;
 
-    const typedBlob = blob.type ? blob : new Blob([blob], { type: check.mimeType });
-    const candidateId = extractStudentIdFromFilename(name);
-    const matched = findStudentMatch(candidateId, studentIdMap, rfidMap, existingStudents);
-    const isNewMatch = Boolean(matched && !matched.avatar_url);
-    const base64Data = isNewMatch ? await compressAvatarBlob(typedBlob) : '';
-    const previewUrl = URL.createObjectURL(typedBlob);
-    const mimeType = isNewMatch && base64Data.startsWith('data:image/jpeg')
-      ? 'image/jpeg'
-      : check.mimeType || getMimeTypeFromFilename(name);
+        const typedBlob = blob.type ? blob : new Blob([blob], { type: check.mimeType });
+        const candidateId = extractStudentIdFromFilename(name);
+        const matched = findStudentMatch(candidateId, studentIdMap, rfidMap, existingStudents);
+        const previewUrl = URL.createObjectURL(typedBlob);
+        const mimeType = check.mimeType || getMimeTypeFromFilename(name);
 
-    let status: PhotoMatchStatus = 'unmatched';
-    let errorReason: string | undefined = undefined;
+        let status: PhotoMatchStatus = 'unmatched';
+        let errorReason: string | undefined = undefined;
 
-    if (matched) {
-      if (matched.avatar_url) {
-        status = 'overwrite';
-      } else {
-        status = 'matched';
-      }
-    } else {
-      status = 'unmatched';
-      errorReason = candidateId
-        ? /[a-zA-Z]/.test(candidateId) && !/^(?:id|student|bsit|cs)[-_#\s]/i.test(candidateId)
-          ? `No student found matching "${candidateId}"`
-          : `No student found with ID "${candidateId}"`
-        : 'Filename does not contain a valid student ID';
-    }
+        if (matched) {
+          status = matched.avatar_url ? 'overwrite' : 'matched';
+        } else {
+          status = 'unmatched';
+          errorReason = candidateId
+            ? /[a-zA-Z]/.test(candidateId) && !/^(?:id|student|bsit|cs)[-_#\s]/i.test(candidateId)
+              ? `No student found matching "${candidateId}"`
+              : `No student found with ID "${candidateId}"`
+            : 'Filename does not contain a valid student ID';
+        }
 
-    photos.push({
-      id: `${candidateId || 'img'}-${i}-${Date.now()}`,
-      fileName: name.split(/[/\\]/).pop() || name,
-      candidateStudentId: candidateId,
-      mimeType,
-      previewUrl,
-      base64Data,
-      rawBlob: matched ? typedBlob : undefined,
-      status,
-      matchedStudent: matched,
-      errorReason,
-    });
+        results[i] = {
+          id: `${candidateId || 'img'}-${i}-${Date.now()}`,
+          fileName: name.split(/[/\\]/).pop() || name,
+          candidateStudentId: candidateId,
+          mimeType,
+          previewUrl,
+          base64Data: '',
+          rawBlob: matched ? typedBlob : undefined,
+          status,
+          matchedStudent: matched,
+          errorReason,
+        };
+      })
+    );
   }
+
+  const photos = results.filter((p): p is ParsedStudentPhoto => p !== null);
 
   const matchedCount = photos.filter((p) => p.status === 'matched').length;
   const overwriteCount = photos.filter((p) => p.status === 'overwrite').length;
