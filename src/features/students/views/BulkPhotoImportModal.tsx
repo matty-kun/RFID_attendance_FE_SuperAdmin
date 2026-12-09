@@ -165,7 +165,11 @@ export const BulkPhotoImportModal: React.FC<BulkPhotoImportModalProps> = ({
       } else {
         // Pass all files through parsePhotoFiles — it detects JPEG/PNG/WebP even when renamed without extensions
         const candidateFiles = fileArray.map((f) => ({ name: f.name, blob: f }));
-        const result = await parsePhotoFiles(candidateFiles, rosterToMatch);
+        const result = await parsePhotoFiles(candidateFiles, rosterToMatch, (done, total) => {
+          if (done === total || done % 10 === 0) {
+            setProcessingLabel(`Scanning ${done} of ${total} files…`);
+          }
+        });
         if (!result.photos.length) {
           toast.error('No supported image files found (.jpg, .png, .webp).');
           setIsProcessingFiles(false);
