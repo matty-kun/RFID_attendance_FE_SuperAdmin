@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   sanitizePrintedCardSuffix,
   formatPrintedCardNumber,
+  getLastNameSortKey,
 } from './RapidCardScanDrawer';
 
 describe('Rapid Card Scanner — Card Number Sanitization & Formatting', () => {
@@ -35,5 +36,25 @@ describe('Rapid Card Scanner — Card Number Sanitization & Formatting', () => {
     expect(formatPrintedCardNumber('')).toBe('');
     expect(sanitizePrintedCardSuffix('   ')).toBe('');
     expect(formatPrintedCardNumber('   ')).toBe('');
+  });
+
+  it('sorts student names alphabetically by last name including suffixes and compound surnames', () => {
+    const names = [
+      'Michael Donald Nadela Denolan',
+      'Aihron Gabriel Balleser',
+      'Juan De la Cruz',
+      'Jose Verano Blancaflor III',
+      'Abad, Maria Clara',
+    ];
+    const sorted = [...names].sort((a, b) =>
+      getLastNameSortKey(a).localeCompare(getLastNameSortKey(b), 'en', { sensitivity: 'base' })
+    );
+    expect(sorted).toEqual([
+      'Abad, Maria Clara',
+      'Aihron Gabriel Balleser',
+      'Jose Verano Blancaflor III',
+      'Juan De la Cruz',
+      'Michael Donald Nadela Denolan',
+    ]);
   });
 });

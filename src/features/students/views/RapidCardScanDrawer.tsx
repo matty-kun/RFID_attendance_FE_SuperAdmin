@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { CheckCircle2, CircleAlert } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { CheckCircle2, CircleAlert, SkipForward } from 'lucide-react';
 import { Button } from '../../../components/common/Button';
 import { request } from '../../../services/apiClient';
 import { Drawer, getOpenDrawerCount } from '../../../components/common/Drawer';
@@ -10,6 +10,7 @@ import hawiTapCardImg from '../../../assets/illustrations/Hawi Tap Card.png';
 import hawiCelebrateImg from '../../../assets/illustrations/Hawi Celebrate.png';
 import type { StudentRecord } from '../models';
 import { formatYearLevel } from '../../../utils/formatters';
+import { getCourseAbbreviation, normalizeCourse } from '../../../utils/courseUtils';
 
 export interface RapidCardScanDrawerProps {
   isOpen: boolean;
@@ -36,6 +37,30 @@ export function formatPrintedCardNumber(raw: string): string {
   return suffix ? `RFID-${suffix}` : '';
 }
 
+const SUFFIX_SET = new Set(['jr', 'jr.', 'sr', 'sr.', 'ii', 'iii', 'iv', 'v', 'vi']);
+const SURNAME_PARTICLES = new Set(['de', 'del', 'dela', 'delos', 'la', 'las', 'los', 'san', 'sta', 'sta.', 'santo', 'santa']);
+
+export function getLastNameSortKey(rawName?: string | null): string {
+  const cleaned = (rawName || '').trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  const commaIdx = cleaned.indexOf(',');
+  if (commaIdx > 0) {
+    return `${cleaned.slice(0, commaIdx).trim()} ${cleaned.slice(commaIdx + 1).trim()}`.toLowerCase();
+  }
+  const tokens = cleaned.split(' ').filter(Boolean);
+  while (tokens.length > 1 && SUFFIX_SET.has(tokens[tokens.length - 1].toLowerCase())) {
+    tokens.pop();
+  }
+  if (tokens.length <= 1) return cleaned.toLowerCase();
+  let surnameStart = tokens.length - 1;
+  while (surnameStart > 1 && SURNAME_PARTICLES.has(tokens[surnameStart - 1].toLowerCase())) {
+    surnameStart--;
+  }
+  const surname = tokens.slice(surnameStart).join(' ');
+  const rest = tokens.slice(0, surnameStart).join(' ');
+  return `${surname} ${rest}`.toLowerCase();
+}
+
 export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
   isOpen,
   onClose,
@@ -58,6 +83,8 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
   } | null>(null);
   const [pendingCardNumberInput, setPendingCardNumberInput] = useState('');
   const [duplicateCardError, setDuplicateCardError] = useState('');
+  const [selectedCourse, setSelectedCourse] = useState<string>('ALL');
+  const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const newCardInputRef = useRef<HTMLInputElement>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -82,6 +109,8 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
       pendingScansRef.current = [];
       setIsProcessing(false);
       setQueuedCount(0);
+      setSelectedCourse('ALL');
+      setSkippedIds([]);
       const timer = setTimeout(() => inputRef.current?.focus(), 120);
       return () => {
         clearTimeout(timer);
@@ -210,8 +239,71 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
     inputRef.current?.focus();
   };
 
-  const currentStudent = cardlessStudents[0];
-  const upcomingStudents = cardlessStudents.slice(1, 4);
+  // Build available course filter pills from cardless students
+  const courseOptions = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const s of cardlessStudents) {
+      const norm = normalizeCourse(s.course) || 'Unassigned';
+      const existing = counts.get(norm);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(norm, {
+          label: norm === 'Unassigned' ? 'Other' : getCourseAbbreviation(norm),
+          count: 1,
+        });
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([value, info]) => ({ value, ...info }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [cardlessStudents]);
+
+  // Reset selectedCourse to ALL if the selected course no longer has remaining cardless students
+  useEffect(() => {
+    if (selectedCourse !== 'ALL' && !courseOptions.some((c) => c.value === selectedCourse)) {
+      setSelectedCourse('ALL');
+    }
+  }, [courseOptions, selectedCourse]);
+
+  // Alphabetical A-Z by Last Name, filtered by course, with skipped students rotated to the back
+  const orderedQueue = useMemo(() => {
+    const filtered =
+      selectedCourse === 'ALL'
+        ? cardlessStudents
+        : cardlessStudents.filter((s) => (normalizeCourse(s.course) || 'Unassigned') === selectedCourse);
+
+    const sorted = [...filtered].sort((a, b) =>
+      getLastNameSortKey(a.name).localeCompare(getLastNameSortKey(b.name), 'en', { sensitivity: 'base' })
+    );
+
+    if (skippedIds.length === 0) return sorted;
+
+    const skipRank = new Map<string, number>();
+    skippedIds.forEach((id, idx) => skipRank.set(id, idx));
+
+    const notSkipped: StudentRecord[] = [];
+    const skipped: StudentRecord[] = [];
+    for (const st of sorted) {
+      if (skipRank.has(st.id)) {
+        skipped.push(st);
+      } else {
+        notSkipped.push(st);
+      }
+    }
+    skipped.sort((a, b) => (skipRank.get(a.id) ?? 0) - (skipRank.get(b.id) ?? 0));
+    return [...notSkipped, ...skipped];
+  }, [cardlessStudents, selectedCourse, skippedIds]);
+
+  const currentStudent = orderedQueue[0];
+  const upcomingStudents = orderedQueue.slice(1, 4);
+
+  const handleSkipCurrent = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!currentStudent || orderedQueue.length <= 1) return;
+    setSkippedIds((prev) => [...prev.filter((id) => id !== currentStudent.id), currentStudent.id]);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
 
   const processScan = useCallback(
     async (rawUid: string) => {
@@ -409,18 +501,68 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
       }
     >
       <div className="space-y-4" onClick={handleContainerClick}>
+        {/* Course Filter Pills */}
+        {courseOptions.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCourse('ALL');
+                requestAnimationFrame(() => inputRef.current?.focus());
+              }}
+              className={`rounded-xl px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${
+                selectedCourse === 'ALL'
+                  ? 'bg-[#7026B7] text-white shadow-2xs'
+                  : 'bg-white border border-[#E5E0EB] text-[#756883] hover:bg-purple-50 hover:text-[#24133F]'
+              }`}
+            >
+              All ({cardlessStudents.length})
+            </button>
+            {courseOptions.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  setSelectedCourse(opt.value);
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+                className={`rounded-xl px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer ${
+                  selectedCourse === opt.value
+                    ? 'bg-[#7026B7] text-white shadow-2xs'
+                    : 'bg-white border border-[#E5E0EB] text-[#756883] hover:bg-purple-50 hover:text-[#24133F]'
+                }`}
+              >
+                {opt.label} ({opt.count})
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Operational Focus Workstation with Hawi Personality */}
         <div className="rounded-2xl border border-[#E5E0EB] bg-white p-4 sm:p-5 space-y-4">
           {currentStudent ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-[#F1EEF4] pb-2.5">
                 <span className="text-xs font-semibold text-[#756883]">
-                  {cardlessStudents.length} student{cardlessStudents.length === 1 ? '' : 's'} remaining
+                  {orderedQueue.length} student{orderedQueue.length === 1 ? '' : 's'} remaining · A–Z
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-xs text-amber-700 font-semibold">
-                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                  Waiting for card tap
-                </span>
+                <div className="flex items-center gap-2.5">
+                  {orderedQueue.length > 1 && !pendingNewCard && (
+                    <button
+                      type="button"
+                      onClick={handleSkipCurrent}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E0EB] bg-[#FAF8FC] px-2.5 py-1 text-[11px] font-bold text-[#756883] hover:border-[#7026B7] hover:text-[#7026B7] transition-colors cursor-pointer"
+                      title="Move this student to the back of the queue"
+                    >
+                      Skip
+                      <SkipForward className="h-3 w-3" />
+                    </button>
+                  )}
+                  <span className="inline-flex items-center gap-1.5 text-xs text-amber-700 font-semibold">
+                    <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                    Waiting for card tap
+                  </span>
+                </div>
               </div>
 
               {/* Hawi side-by-side with student target */}
