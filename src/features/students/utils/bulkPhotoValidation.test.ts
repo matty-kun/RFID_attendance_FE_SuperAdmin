@@ -444,6 +444,24 @@ describe('bulkPhotoValidation utility', () => {
       ]);
     });
 
+    it('matches names with V. middle initial + Roman suffix and John/Jhon transpositions', async () => {
+      const edgeRoster: MinimalStudentForMatching[] = [
+        { id: 'st-blancaflor', student_id: '20244884', name: 'Blancaflor, Jose Verano Iii' },
+        { id: 'st-paracuelles', student_id: '25-2019', name: 'Paracuelles, Jhon Kent Chavez' },
+      ];
+      const files = [
+        { name: 'BLANCAFLOR, JOSE III V..jpeg', blob: new Blob(['a'], { type: 'image/jpeg' }) },
+        { name: 'Paracuelles, John Kent C. .jpeg', blob: new Blob(['b'], { type: 'image/jpeg' }) },
+      ];
+      const result = await parsePhotoFiles(files, edgeRoster);
+      expect(result.matchedCount).toBe(2);
+      expect(result.unmatchedCount).toBe(0);
+      expect(result.photos.map((p) => p.matchedStudent?.id)).toEqual([
+        'st-blancaflor',
+        'st-paracuelles',
+      ]);
+    });
+
     it('does not falsely pair single-word filenames or unrelated names', async () => {
       const uniqueRoster = [roster[0], roster[2], roster[4], roster[5]];
       const files = [
