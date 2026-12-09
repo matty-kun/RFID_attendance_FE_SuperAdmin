@@ -302,7 +302,6 @@ export const AddStudentDrawer: React.FC<AddStudentDrawerProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Register student"
-      description="Tap an RFID card to bind, then enter student details."
       maxWidth="md"
       footer={
         <div className="flex items-center justify-between gap-3">
@@ -363,9 +362,6 @@ export const AddStudentDrawer: React.FC<AddStudentDrawerProps> = ({
               <span className="text-xs font-bold text-[#24133F]">
                 Physical RFID card (optional)
               </span>
-              <p className="text-[11px] text-[#756883] mt-0.5">
-                Tap card on scanner or enter UID to link upon registration
-              </p>
             </div>
           </div>
 
@@ -384,18 +380,12 @@ export const AddStudentDrawer: React.FC<AddStudentDrawerProps> = ({
             />
             {fieldErrors.scannedUid ? (
               <p className="text-[11px] font-medium text-rose-600">{fieldErrors.scannedUid}</p>
-            ) : (
-              <p className="text-[11px] text-[#756883]">
-                {scannedUid ? (
-                  <span className="text-emerald-700 font-semibold">
-                    ✓ Card detected: {scannedUid}
-                    {cardStatusInfo?.isExisting ? ` (Registered: ${cardStatusInfo.existingNumber})` : ''}
-                  </span>
-                ) : (
-                  'Scanner captures card keystroke automatically on swipe.'
-                )}
+            ) : scannedUid ? (
+              <p className="text-[11px] text-emerald-700 font-semibold">
+                ✓ Card detected: {scannedUid}
+                {cardStatusInfo?.isExisting ? ` (Registered: ${cardStatusInfo.existingNumber})` : ''}
               </p>
-            )}
+            ) : null}
 
             {/* If card is new, ask for Printed Card Number */}
             {scannedUid.trim() && cardStatusInfo && !cardStatusInfo.isExisting && (
