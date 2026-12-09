@@ -462,6 +462,24 @@ describe('bulkPhotoValidation utility', () => {
       ]);
     });
 
+    it('detects and matches extensionless JPEG/PNG photos renamed in Google Drive', async () => {
+      const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+      const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const driveRoster: MinimalStudentForMatching[] = [
+        { id: 'st-barera', student_id: '25-1938', name: 'Barera, Nhoimei Kalem' },
+        { id: 'st-diero', student_id: '25-1775', name: 'Diero, Chris Lawrence Calapis' },
+      ];
+      const files = [
+        { name: 'Barera, Nhoimei K', blob: new Blob([jpegBytes]) },
+        { name: 'Diero, Chris Lawrence C.- BSCPE 1', blob: new Blob([pngBytes]) },
+        { name: 'notes.pdf', blob: new Blob(['%PDF-1.4']) },
+      ];
+      const result = await parsePhotoFiles(files, driveRoster);
+      expect(result.totalImages).toBe(2);
+      expect(result.matchedCount).toBe(2);
+      expect(result.photos.map((p) => p.matchedStudent?.id)).toEqual(['st-barera', 'st-diero']);
+    });
+
     it('does not falsely pair single-word filenames or unrelated names', async () => {
       const uniqueRoster = [roster[0], roster[2], roster[4], roster[5]];
       const files = [
