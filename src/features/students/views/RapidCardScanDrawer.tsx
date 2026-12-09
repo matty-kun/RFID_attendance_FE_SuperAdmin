@@ -85,6 +85,7 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
   const [duplicateCardError, setDuplicateCardError] = useState('');
   const [selectedCourse, setSelectedCourse] = useState<string>('ALL');
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
+  const [pinnedStudentId, setPinnedStudentId] = useState<string | null>(null);
   const newCardInputRef = useRef<HTMLInputElement>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -111,6 +112,7 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
       setQueuedCount(0);
       setSelectedCourse('ALL');
       setSkippedIds([]);
+      setPinnedStudentId(null);
       const timer = setTimeout(() => inputRef.current?.focus(), 120);
       return () => {
         clearTimeout(timer);
@@ -292,16 +294,33 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
       }
     }
     skipped.sort((a, b) => (skipRank.get(a.id) ?? 0) - (skipRank.get(b.id) ?? 0));
-    return [...notSkipped, ...skipped];
-  }, [cardlessStudents, selectedCourse, skippedIds]);
+    const combined = [...notSkipped, ...skipped];
+
+    if (pinnedStudentId) {
+      const idx = combined.findIndex((s) => s.id === pinnedStudentId);
+      if (idx > 0) {
+        const [pinned] = combined.splice(idx, 1);
+        combined.unshift(pinned);
+      }
+    }
+    return combined;
+  }, [cardlessStudents, selectedCourse, skippedIds, pinnedStudentId]);
 
   const currentStudent = orderedQueue[0];
-  const upcomingStudents = orderedQueue.slice(1, 4);
+  const upcomingStudents = orderedQueue.slice(1);
 
   const handleSkipCurrent = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!currentStudent || orderedQueue.length <= 1) return;
+    if (pinnedStudentId === currentStudent.id) setPinnedStudentId(null);
     setSkippedIds((prev) => [...prev.filter((id) => id !== currentStudent.id), currentStudent.id]);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const handleSelectUpcoming = (studentId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setPinnedStudentId(studentId);
+    setSkippedIds((prev) => prev.filter((id) => id !== studentId));
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
@@ -500,10 +519,10 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
         </div>
       }
     >
-      <div className="space-y-4" onClick={handleContainerClick}>
+      <div className="flex flex-1 min-h-0 flex-col gap-3" onClick={handleContainerClick}>
         {/* Course Filter Pills */}
         {courseOptions.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => {
@@ -539,7 +558,7 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
         )}
 
         {/* Operational Focus Workstation with Hawi Personality */}
-        <div className="rounded-2xl border border-[#E5E0EB] bg-white p-4 sm:p-5 space-y-4">
+        <div className="shrink-0 rounded-2xl border border-[#E5E0EB] bg-white p-4 sm:p-5 space-y-4">
           {currentStudent ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-[#F1EEF4] pb-2.5">
@@ -705,23 +724,6 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
                   </div>
                 </div>
               )}
-
-              {/* Queue preview: Next students in line */}
-              {upcomingStudents.length > 0 && !pendingNewCard && (
-                <div className="pt-2.5 border-t border-[#F1EEF4]">
-                  <p className="text-[11px] font-semibold text-[#756883] mb-1.5">Next in line:</p>
-                  <div className="space-y-1">
-                    {upcomingStudents.map((st, i) => (
-                      <div key={st.id} className="flex items-center justify-between text-xs text-[#756883]">
-                        <span className="font-medium text-[#24133F]">
-                          {i + 2}. {st.name}
-                        </span>
-                        <span className="font-mono text-[11px] text-[#A59AAB]">{st.student_id}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           ) : (
             <div className="py-4 flex items-center gap-4 text-left">
@@ -779,6 +781,41 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
           </div>
           )}
         </div>
+
+        {/* Full-height scrollable queue: Next in line */}
+        {upcomingStudents.length > 0 && !pendingNewCard && (
+          <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[#E5E0EB] bg-white overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between border-b border-[#F1EEF4] px-4 py-2.5 bg-[#FAF8FC]">
+              <span className="text-[11px] font-bold text-[#756883]">
+                Next in line ({upcomingStudents.length})
+              </span>
+              <span className="text-[10px] font-medium text-[#A59AAB]">
+                Click a student to scan next
+              </span>
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-[#F6F3FA]">
+              {upcomingStudents.map((st, i) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={(e) => handleSelectUpcoming(st.id, e)}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left text-xs hover:bg-[#FAF6FE] transition-colors cursor-pointer group"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-[#24133F] group-hover:text-[#7026B7] truncate">
+                      <span className="font-mono text-[11px] text-[#A59AAB] mr-1.5">{i + 2}.</span>
+                      {st.name}
+                    </p>
+                    <p className="text-[11px] text-[#8E7E9F] truncate">
+                      {getCourseAbbreviation(st.course || '')} · {formatYearLevel(st.year_level)}
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#A59AAB] shrink-0">{st.student_id}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </Drawer>
   );
