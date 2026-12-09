@@ -19,6 +19,7 @@ export interface ParsedStudentPhoto {
   mimeType: string;
   previewUrl: string;
   base64Data: string;
+  rawBlob?: Blob;
   status: PhotoMatchStatus;
   matchedStudent?: MinimalStudentForMatching;
   errorReason?: string;
@@ -637,9 +638,10 @@ export async function parsePhotoFiles(
 
     const candidateId = extractStudentIdFromFilename(name);
     const matched = findStudentMatch(candidateId, studentIdMap, rfidMap, existingStudents);
-    const base64Data = matched ? await compressAvatarBlob(blob) : '';
+    const isNewMatch = Boolean(matched && !matched.avatar_url);
+    const base64Data = isNewMatch ? await compressAvatarBlob(blob) : '';
     const previewUrl = URL.createObjectURL(blob);
-    const mimeType = matched && base64Data.startsWith('data:image/jpeg')
+    const mimeType = isNewMatch && base64Data.startsWith('data:image/jpeg')
       ? 'image/jpeg'
       : blob.type || getMimeTypeFromFilename(name);
 
@@ -668,6 +670,7 @@ export async function parsePhotoFiles(
       mimeType,
       previewUrl,
       base64Data,
+      rawBlob: matched ? blob : undefined,
       status,
       matchedStudent: matched,
       errorReason,
