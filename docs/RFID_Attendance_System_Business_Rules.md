@@ -287,3 +287,33 @@
 
 > [!NOTE]
 > **Scope note:** The source document explicitly states that SQL constraints, endpoint design, framework choice, deployment, logging infrastructure, and database connection setup are Engineering concerns. This document therefore translates the rules into backend validation targets without changing the Product-owned rules.
+
+---
+
+### BR-24 — RFID Card Unlinking and Replacement
+* **Input needed:** `student_id`, `rfid_uid` (new UID or `null`)
+* **Check:**
+  - If `rfid_uid` is `null`: detach card from student (`students.rfid_uid = null`). Student's existing attendance records are immutable and remain permanently intact.
+  - If `rfid_uid` is a new card string: verify it is not already assigned to another active student (enforces BR-02).
+* **If pass:** Update student record with new card state.
+* **If fail:** Reject request with `rfid_uid_already_assigned` (409) or `student_not_found` (404).
+* **DB Protection:** `UNIQUE(rfid_uid)` on students table.
+
+---
+
+## 9. Excused Students, Card Claim Tracking & Term Enrollment (Updated Dec 2026)
+
+### BR-24: Excused Students Are Automatically Present
+* **Rule:** Super Admins may excuse one or more students for an event day (whole day by default, or specific sessions) with a required reason (e.g., `Contestant`, `Event Committee`, `Official Business`).
+* **Enforcement:** The backend creates `time_in` and `time_out` records in `attendance_records` with `location_id = NULL` and `excuse_reason = <reason>`. Existing genuine RFID scans are never overwritten.
+* **Effect:** Excused students are counted as **Present** across Reports, Exports, Analytics, and the Student App.
+* **Undo Safety:** Removing an excuse (`DELETE /api/v1/attendance/excused`) strictly deletes only rows where `excuse_reason IS NOT NULL`.
+* **Scope:** Excuses can only be set for existing event sessions (including Upcoming events), never for dates with no event.
+
+### BR-25: RFID Card Physical Claim Status
+* **Rule:** Issued cards track whether the student has physically claimed their card via `claimed_at` and `claimed_by` on the active `rfid_card_assignments` row.
+* **Auto-Claim:** When a student taps an unclaimed card for attendance, the card is automatically marked as claimed (`claimed_at = now()`).
+* **Return Reset:** Returning a card closes the active assignment row (`ended_at = now()`); when re-issued later, the new assignment starts as `Unclaimed`.
+
+### BR-26: Active-Term Auto-Enrollment on Student Registration
+* **Rule:** Every newly registered student (single manual add or bulk register) is automatically enrolled in the currently active academic term (`student_term_enrollments`, `status = 'enrolled'`) so they immediately appear in the active semester roster and Bulk Photo Import matching.
