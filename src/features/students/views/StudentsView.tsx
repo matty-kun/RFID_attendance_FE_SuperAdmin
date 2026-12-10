@@ -7,7 +7,7 @@ import { Checkbox } from '../../../components/common/Checkbox';
 import { Modal } from '../../../components/common/Modal';
 import { EmptyState } from '../../../components/common/EmptyState';
 import { LoadingState } from '../../../components/common/LoadingState';
-import { DefaultAvatar } from '../../../components/common/DefaultAvatar';
+import { StudentAvatar } from '../../../components/common/DefaultAvatar';
 import { AddStudentDrawer } from './AddStudentDrawer';
 import { RapidCardScanDrawer } from './RapidCardScanDrawer';
 import { BulkStudentImportModal } from './BulkStudentImportModal';
@@ -552,15 +552,11 @@ export const StudentsView: React.FC = () => {
                         <span className="inline-flex" onClick={(event) => event.stopPropagation()}>
                           <Checkbox aria-label={`Select ${student.name}`} checked={selectedStudentIds.includes(student.id)} disabled={bulkBusy} onChange={(event) => setSelectedStudentIds((previous) => event.target.checked ? [...previous, student.id] : previous.filter((id) => id !== student.id))} />
                         </span>
-                        {student.avatar_url ? (
-                          <img
-                            src={student.avatar_url}
-                            alt={student.name}
-                            className="h-8 w-8 shrink-0 rounded-full object-cover group-hover:scale-105 transition-transform border border-brand-200/50 shadow-xs"
-                          />
-                        ) : (
-                          <DefaultAvatar className="h-8 w-8 group-hover:scale-105 transition-transform" />
-                        )}
+                        <StudentAvatar
+                          src={student.avatar_url}
+                          alt={student.name}
+                          className="h-8 w-8 group-hover:scale-105 transition-transform"
+                        />
                         <div>
                           <p className="font-bold text-slate-900 leading-snug group-hover:text-brand-700 transition-colors">
                             {student.name}
