@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GraduationCap, LogOut, Shield } from 'lucide-react';
 import { useAuth } from '../../features/auth';
+import packageJson from '../../../package.json';
 import { DeleteConfirmationModal } from '../common/DeleteConfirmationModal';
 import hawiWavingImg from '../../assets/illustrations/Hawi Waving.png';
 
@@ -139,6 +140,11 @@ export function UtilityRail() {
                 </div>
                 <span>Sign out</span>
               </button>
+
+            <div className="flex items-center justify-between border-t border-slate-100 px-2 pt-2 text-[10px] font-medium text-[#9B8EAE]">
+              <span>Presnt Super Admin</span>
+              <span className="font-mono font-semibold">v{packageJson.version}</span>
+            </div>
           </div>
 
           {/* Pointer tail pointing left directly at the active trigger button */}
