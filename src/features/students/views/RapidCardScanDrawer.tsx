@@ -562,7 +562,7 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-[#F1EEF4] pb-2.5">
                 <span className="text-xs font-semibold text-[#756883]">
-                  {orderedQueue.length} student{orderedQueue.length === 1 ? '' : 's'} remaining · A–Z
+                  {orderedQueue.length} student{orderedQueue.length === 1 ? '' : 's'} remaining
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-xs text-amber-700 font-semibold">
                   <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
@@ -782,7 +782,7 @@ export const RapidCardScanDrawer: React.FC<RapidCardScanDrawerProps> = ({
           <div className="flex flex-1 min-h-0 flex-col rounded-2xl border border-[#E5E0EB] bg-white overflow-hidden">
             <div className="flex shrink-0 items-center justify-between border-b border-[#F1EEF4] px-4 py-2.5 bg-[#FAF8FC]">
               <span className="text-[11px] font-bold text-[#756883]">
-                Next in line ({upcomingStudents.length})
+                Next in line
               </span>
               <span className="text-[10px] font-medium text-[#A59AAB]">
                 Click a student to scan next
