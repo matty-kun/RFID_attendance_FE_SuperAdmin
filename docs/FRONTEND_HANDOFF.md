@@ -167,4 +167,14 @@ To keep scope clean and focused, the backend does **not** support the following 
 - **Manual Session Re-opening:** Attendance schedule is strictly time-window driven.
 - **Attendance Corrections / Deletion:** Immutable audit log in current phase.
 - **Location Creation / Renaming:** Managed via database seeds / migrations.
-- **Bulk CSV Imports:** Reserved for future administrative bulk utilities.
+- **Bulk CSV Imports:** Supported via Super Admin Bulk Student Import & Bulk Photo Import.
+
+---
+
+## Recent Super Admin FE Capabilities (Dec 2026)
+
+- **Excused Students Drawer (`AttendancePage` → Day card → `Excused`)**: Select whole day or individual sessions, choose/enter reason, paste a list of names/IDs or upload `.xlsx`/`.csv` with fuzzy name/ID matching, search active roster, or undo existing excuses.
+- **Bulk Photo Import (`BulkPhotoImportModal`)**: Supports folder selection (`webkitdirectory`), recursive folder drag-and-drop (Google Drive Desktop workflow), magic-byte detection for extensionless Drive photos, parallel scanning with deferred client-side compression, skip-existing-avatars default, and fuzzy name matching.
+- **Photo Crop & Rotate (`ImageCropModal`)**: Supports 90° Rotate Left / Rotate Right, zoom, clamped drag bounds, and click-avatar-to-re-crop in `StudentProfileDrawer`.
+- **Rapid Card Scanner (`RapidCardScanDrawer`)**: Sorted A–Z by Last Name, Course filter pills, Skip button beside student name, and full-height scrollable `Next in line` queue with click-to-select.
+- **Students Roster (`StudentsView`)**: Added Year Level filter (`All Years`, `1st`–`4th Year`), Claimed/Unclaimed filter pills, and `StudentAvatar` with automatic retry + `DefaultAvatar` fallback.
