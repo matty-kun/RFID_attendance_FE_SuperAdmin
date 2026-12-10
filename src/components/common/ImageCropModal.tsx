@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Modal } from './Modal';
 import { Button } from './Button';
-import { ZoomIn, ZoomOut, RotateCcw, Move, Loader2 } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw, RotateCw, RefreshCw, Move, Loader2 } from 'lucide-react';
 
 export interface ImageCropModalProps {
   isOpen: boolean;
@@ -22,6 +22,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   isSaving = false,
 }) => {
   const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef<{ startX: number; startY: number; initPosX: number; initPosY: number }>({
@@ -39,6 +40,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setZoom(1);
+      setRotation(0);
       setPosition({ x: 0, y: 0 });
       setImgLoaded(false);
     }
@@ -50,6 +52,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     setImgLoaded(true);
     setPosition({ x: 0, y: 0 });
     setZoom(1);
+    setRotation(0);
   };
 
   // Base cover scale so image fills the 280x280 viewport at zoom=1
@@ -61,9 +64,12 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   const displayedHeight = naturalDim.height * baseScale * zoom;
 
   const clampPosition = useCallback(
-    (x: number, y: number, targetZoom = zoom) => {
-      const w = naturalDim.width * baseScale * targetZoom;
-      const h = naturalDim.height * baseScale * targetZoom;
+    (x: number, y: number, targetZoom = zoom, targetRotation = rotation) => {
+      const rawW = naturalDim.width * baseScale * targetZoom;
+      const rawH = naturalDim.height * baseScale * targetZoom;
+      const isQuarterTurn = Math.abs(targetRotation) % 180 === 90;
+      const w = isQuarterTurn ? rawH : rawW;
+      const h = isQuarterTurn ? rawW : rawH;
       const maxOffsetX = Math.max(0, (w - VIEWPORT_SIZE) / 2);
       const maxOffsetY = Math.max(0, (h - VIEWPORT_SIZE) / 2);
       return {
@@ -71,17 +77,17 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
         y: Math.max(-maxOffsetY, Math.min(maxOffsetY, y)),
       };
     },
-    [naturalDim.width, naturalDim.height, baseScale, zoom]
+    [naturalDim.width, naturalDim.height, baseScale, zoom, rotation]
   );
 
-  // Re-clamp position whenever zoom shrinks so the image never pulls away from the crop edge
+  // Re-clamp position whenever zoom or rotation changes so the image never pulls away from the crop edge
   useEffect(() => {
     if (!imgLoaded) return;
     setPosition((prev) => {
-      const clamped = clampPosition(prev.x, prev.y, zoom);
+      const clamped = clampPosition(prev.x, prev.y, zoom, rotation);
       return clamped.x === prev.x && clamped.y === prev.y ? prev : clamped;
     });
-  }, [zoom, imgLoaded, clampPosition]);
+  }, [zoom, rotation, imgLoaded, clampPosition]);
 
   // Dragging handlers
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -129,8 +135,13 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     setZoom(Math.max(1, Math.min(3, parseFloat(newZoom.toFixed(2)))));
   };
 
+  const handleRotate = (delta: number) => {
+    setRotation((prev) => (prev + delta + 360) % 360);
+  };
+
   const handleReset = () => {
     setZoom(1);
+    setRotation(0);
     setPosition({ x: 0, y: 0 });
   };
 
@@ -154,22 +165,22 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     const previewCenterX = VIEWPORT_SIZE / 2 + position.x;
     const previewCenterY = VIEWPORT_SIZE / 2 + position.y;
 
-    // Top-left corner of displayed image in preview space
-    const topLeftX = previewCenterX - displayedWidth / 2;
-    const topLeftY = previewCenterY - displayedHeight / 2;
-
-    // Draw image onto high-res canvas
+    // Draw rotated & zoomed image onto high-res canvas
+    ctx.save();
+    ctx.translate(previewCenterX * multiplier, previewCenterY * multiplier);
+    ctx.rotate((rotation * Math.PI) / 180);
     ctx.drawImage(
       imageRef.current,
-      topLeftX * multiplier,
-      topLeftY * multiplier,
+      (-displayedWidth / 2) * multiplier,
+      (-displayedHeight / 2) * multiplier,
       displayedWidth * multiplier,
       displayedHeight * multiplier
     );
+    ctx.restore();
 
     const croppedBase64 = canvas.toDataURL('image/jpeg', 0.92);
     await onConfirmCrop(croppedBase64);
-  }, [imgLoaded, isSaving, position.x, position.y, displayedWidth, displayedHeight, onConfirmCrop]);
+  }, [imgLoaded, isSaving, position.x, position.y, rotation, displayedWidth, displayedHeight, onConfirmCrop]);
 
   return (
     <Modal
@@ -207,7 +218,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
                   height: displayedHeight || 'auto',
                   transform: `translate(${VIEWPORT_SIZE / 2 + position.x - displayedWidth / 2}px, ${
                     VIEWPORT_SIZE / 2 + position.y - displayedHeight / 2
-                  }px)`,
+                  }px) rotate(${rotation}deg)`,
                 }}
               />
             )}
@@ -238,55 +249,80 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
           </div>
         </div>
 
-        {/* Controls: Zoom Slider + Reset (Unboxed) */}
-        <div className="space-y-2 px-1">
-          <div className="flex items-center justify-between text-xs font-bold text-[#756883]">
-            <span>Zoom</span>
-            <span>{Math.round(zoom * 100)}%</span>
-          </div>
-
-          <div className="flex items-center gap-3">
+        {/* Controls: Rotate + Zoom Slider + Reset */}
+        <div className="space-y-3 px-1">
+          <div className="flex items-center justify-center gap-2">
             <button
               type="button"
-              onClick={() => setZoom((prev) => Math.max(1, parseFloat((prev - 0.15).toFixed(2))))}
-              disabled={zoom <= 1 || isSaving}
-              aria-label="Zoom out"
-              className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-[#756883] hover:text-[#24133F] transition-all active:scale-95 disabled:opacity-30 cursor-pointer"
-            >
-              <ZoomOut className="h-4 w-4" />
-            </button>
-
-            <input
-              type="range"
-              min="1"
-              max="3"
-              step="0.01"
-              value={zoom}
-              onChange={(e) => setZoom(parseFloat(e.target.value))}
-              disabled={isSaving}
-              className="flex-1 accent-[#7C27BD] cursor-pointer h-2 bg-slate-200 rounded-lg"
-            />
-
-            <button
-              type="button"
-              onClick={() => setZoom((prev) => Math.min(3, parseFloat((prev + 0.15).toFixed(2))))}
-              disabled={zoom >= 3 || isSaving}
-              aria-label="Zoom in"
-              className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-[#756883] hover:text-[#24133F] transition-all active:scale-95 disabled:opacity-30 cursor-pointer"
-            >
-              <ZoomIn className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={isSaving || (zoom === 1 && position.x === 0 && position.y === 0)}
-              title="Reset Zoom & Centering"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-purple-50 text-xs font-bold text-[#756883] hover:text-[#7C27BD] transition-all active:scale-95 disabled:opacity-30 cursor-pointer shrink-0"
+              onClick={() => handleRotate(-90)}
+              disabled={!imgLoaded || isSaving}
+              aria-label="Rotate left 90 degrees"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E0EB] bg-white px-3 py-1.5 text-xs font-bold text-[#756883] hover:border-[#7C27BD] hover:bg-purple-50 hover:text-[#7C27BD] transition-all active:scale-95 disabled:opacity-30 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset</span>
+              <span>Rotate Left</span>
             </button>
+            <button
+              type="button"
+              onClick={() => handleRotate(90)}
+              disabled={!imgLoaded || isSaving}
+              aria-label="Rotate right 90 degrees"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E0EB] bg-white px-3 py-1.5 text-xs font-bold text-[#756883] hover:border-[#7C27BD] hover:bg-purple-50 hover:text-[#7C27BD] transition-all active:scale-95 disabled:opacity-30 cursor-pointer"
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              <span>Rotate Right</span>
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-[#756883]">
+              <span>Zoom</span>
+              <span>{Math.round(zoom * 100)}%</span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setZoom((prev) => Math.max(1, parseFloat((prev - 0.15).toFixed(2))))}
+                disabled={zoom <= 1 || isSaving}
+                aria-label="Zoom out"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-[#756883] hover:text-[#24133F] transition-all active:scale-95 disabled:opacity-30 cursor-pointer"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </button>
+
+              <input
+                type="range"
+                min="1"
+                max="3"
+                step="0.01"
+                value={zoom}
+                onChange={(e) => setZoom(parseFloat(e.target.value))}
+                disabled={isSaving}
+                className="flex-1 accent-[#7C27BD] cursor-pointer h-2 bg-slate-200 rounded-lg"
+              />
+
+              <button
+                type="button"
+                onClick={() => setZoom((prev) => Math.min(3, parseFloat((prev + 0.15).toFixed(2))))}
+                disabled={zoom >= 3 || isSaving}
+                aria-label="Zoom in"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-[#756883] hover:text-[#24133F] transition-all active:scale-95 disabled:opacity-30 cursor-pointer"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={isSaving || (zoom === 1 && rotation === 0 && position.x === 0 && position.y === 0)}
+                title="Reset Zoom, Rotation & Centering"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-purple-50 text-xs font-bold text-[#756883] hover:text-[#7C27BD] transition-all active:scale-95 disabled:opacity-30 cursor-pointer shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Reset</span>
+              </button>
+            </div>
           </div>
         </div>
 
