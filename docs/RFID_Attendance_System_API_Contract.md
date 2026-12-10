@@ -67,6 +67,13 @@ This contract is aligned with the finalized PostgreSQL schema and the settled Pr
 | `POST` | `/api/v1/attendance/scan` | Validate RFID and record attendance | Authorized Super Admin / Admin |
 | `GET` | `/api/v1/sessions/{sessionId}/attendance` | View session attendance | Authorized Super Admin / Admin |
 
+### 3.4 Student Directory & Card Management (Super Admin)
+| Method | Endpoint | Purpose | Role |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/students` | List registered students with directory pagination & search | Super Admin / Admin |
+| `POST` | `/api/v1/students` | Register a new student profile and auth login account | Super Admin |
+| `PATCH` | `/api/v1/students/{id}` | Update student profile or link/unlink RFID card | Super Admin |
+
 ---
 
 ## 4. Standard Error Shape
@@ -898,6 +905,64 @@ Lists student-facing notification feed (attendance scan confirmations, window op
 
 ---
 
+### 5.18 Update Student Profile & Card Assignment
+
+`PATCH /api/v1/students/{id}`
+
+Updates student profile details (name, course, year level) or manages the student's assigned RFID card (re-linking a replacement card or passing `null` to unlink/revoke a lost or returned card).
+
+| Property | Value |
+| :--- | :--- |
+| **Authentication / Role** | Authorized Super Admin (`super_admin`) |
+| **Content-Type** | `application/json` |
+
+#### Request body
+At least one field must be supplied:
+```json
+{
+  "name": "Paolo Lim",
+  "course": "BS Information Systems",
+  "year_level": 2,
+  "rfid_uid": null
+}
+```
+* `name` (string, optional, 1-150 chars): Updated full name of the student.
+* `course` (string, optional, nullable, max 150 chars): Academic course/program.
+* `year_level` (integer, optional, nullable, 1-10): Year level.
+* `rfid_uid` (string or null, optional): 
+  - To assign/re-link a replacement card: pass the valid card UID string (must not belong to another student, BR-02).
+  - To unlink/revoke a card: pass `null`. The card is detached and returned to the unassigned card inventory or blacklisted. The student's past attendance history is permanently preserved.
+
+#### Success response (`HTTP 200`)
+```json
+{
+  "success": true,
+  "data": {
+    "id": "5a530cd1-fa4a-4778-8492-a419f215adf8",
+    "auth_user_id": "5a530cd1-fa4a-4778-8492-a419f215adf8",
+    "student_id": "2026-00005",
+    "name": "Paolo Lim",
+    "email": "paolo.lim@student.presnt.edu",
+    "course": "BS Information Systems",
+    "year_level": 2,
+    "rfid_uid": null,
+    "created_at": "2026-10-20T08:00:00.000Z",
+    "updated_at": "2026-10-26T12:00:00.000Z"
+  }
+}
+```
+
+#### Possible errors
+| HTTP | Code | Meaning |
+| :--- | :--- | :--- |
+| 400 | `validation_error` | Invalid UUID format or no fields provided in body. |
+| 401 | `unauthorized` | Missing or invalid bearer token. |
+| 403 | `forbidden` | Non-super admin caller. |
+| 404 | `student_not_found` | Student ID does not exist. |
+| 409 | `rfid_uid_already_assigned` | Submitted `rfid_uid` is already assigned to a different student (BR-02). |
+
+---
+
 ## 6. Core RFID Scan Validation Order
 
 ```
@@ -952,7 +1017,36 @@ POST /api/v1/attendance/scan
 * **Manual session open/close/reopen:** Not included because attendance is automatically controlled by the configured schedule.
 * **Attendance correction endpoint:** Deferred until Product and Engineering agree how corrections are audited. The current schema has no audit/history table, so destructive edits would weaken traceability.
 * **Location creation/deletion endpoints:** Deferred until physical kiosk deployment protocol is finalized.
-* **Bulk student CSV imports:** Deferred to future admin batch tools.
+* **Bulk student CSV imports:** Supported via Super Admin roster sync / bulk register endpoints (auto-enrolls new students into the active academic term).
+
+---
+
+## 9A. December 2026 Additions (Excused Attendance & Card Claim Tracking)
+
+### Excused Students (Auto-Present per Event Day / Sessions)
+
+* **`GET /api/v1/attendance/excused?sessionIds=<uuid1,uuid2>`** *(Super Admin only)*
+  * Lists excused students grouped per student across the given session IDs, returning `student_id`, `student_number`, `student_name`, `course`, `year_level`, `excuse_reason`, `session_ids`, `recorded_at`, `recorded_by_name`.
+* **`POST /api/v1/attendance/excused`** *(Super Admin only)*
+  * Request body: `{ "session_ids": ["<uuid>"], "student_ids": ["<uuid>"], "reason": "Sidlak Contestant" }`
+  * Inserts missing `time_in` and `time_out` rows in `attendance_records` with `location_id = null` and `excuse_reason = reason` (never overwrites genuine RFID scans). Excused students are counted as **Present** across Reports, Exports, Analytics, and the Student App.
+  * Returns `{ "excused_students_count": number, "records_created": number, "records_updated": number }`.
+* **`DELETE /api/v1/attendance/excused`** *(Super Admin only)*
+  * Request body: `{ "session_ids": ["<uuid>"], "student_ids": ["<uuid>"] }`
+  * Deletes **only** rows where `excuse_reason IS NOT NULL` (genuine RFID scans are preserved).
+  * Returns `{ "records_removed": number }`.
+
+### RFID Card Claim Status
+
+* **`PATCH /api/v1/cards/:id/claim`** *(Super Admin only)*
+  * Request body: `{ "claimed": true | false }`
+  * Updates `claimed_at` and `claimed_by` on the card's active `rfid_card_assignments` row (`ended_at IS NULL`).
+  * First RFID attendance scan by an unclaimed card automatically sets `claimed_at`.
+  * `GET /api/v1/cards` supports `claimStatus=claimed|unclaimed` and includes `claimed` / `unclaimed` totals in `summary`.
+
+### Active Academic Term Auto-Enrollment
+
+* **`POST /api/v1/students`** and **`POST /api/v1/students/bulk`** automatically upsert a `student_term_enrollments` row (`status: 'enrolled'`) for the currently active academic term so newly added students immediately appear in the active semester roster.
 
 ---
 
