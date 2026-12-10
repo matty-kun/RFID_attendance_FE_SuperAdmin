@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { cn } from '../../utils/cn';
 
 export interface DefaultAvatarProps {
@@ -24,5 +24,59 @@ export function DefaultAvatar({ className = 'h-8 w-8' }: DefaultAvatarProps) {
         <circle cx="50" cy="94" r="34" fill="#8B49CC" />
       </g>
     </svg>
+  );
+}
+
+export interface StudentAvatarProps {
+  src?: string | null;
+  alt: string;
+  className?: string;
+  imgClassName?: string;
+}
+
+/**
+ * Renders a student avatar image with automatic single retry (for transient storage hiccups)
+ * and graceful fallback to DefaultAvatar so broken-image icons never appear.
+ */
+export function StudentAvatar({
+  src,
+  alt,
+  className = 'h-8 w-8',
+  imgClassName,
+}: StudentAvatarProps) {
+  const [retryCount, setRetryCount] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setRetryCount(0);
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return <DefaultAvatar className={className} />;
+  }
+
+  const effectiveSrc =
+    retryCount === 0 ? src : `${src}${src.includes('?') ? '&' : '?'}r=${retryCount}`;
+
+  return (
+    <img
+      src={effectiveSrc}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      onError={() => {
+        if (retryCount < 1) {
+          setTimeout(() => setRetryCount((c) => c + 1), 400);
+        } else {
+          setFailed(true);
+        }
+      }}
+      className={cn(
+        'shrink-0 rounded-full object-cover border border-brand-200/50 shadow-xs',
+        className,
+        imgClassName
+      )}
+    />
   );
 }
