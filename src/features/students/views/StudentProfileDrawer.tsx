@@ -21,6 +21,8 @@ import {
   Archive,
   ArchiveRestore,
   ShieldCheck,
+  UserCheck,
+  UserMinus,
   CreditCard,
   Radio,
   Loader2,
@@ -35,6 +37,7 @@ import {
 import { ResetPasswordModal } from '../../../components/common/ResetPasswordModal';
 import { DeleteStudentConfirmationModal } from './DeleteStudentConfirmationModal';
 import { ExcuseStudentsModal } from './ExcuseStudentsModal';
+import { studentService } from '../services/studentService';
 import hawiWavingImg from '../../../assets/illustrations/Hawi Waving.png';
 import hawiBoxImg from '../../../assets/illustrations/Hawi Box.png';
 import type { StudentRecord } from '../models';
@@ -66,6 +69,7 @@ export interface StudentProfileDrawerProps {
   onUploadAvatar?: (studentId: string, imageBase64: string) => Promise<string>;
   onRemoveAvatar?: (studentId: string) => Promise<void>;
   onDeleteStudent?: (studentId: string) => Promise<boolean>;
+  onAdminRoleChanged?: () => void;
   availableCourses?: string[];
   initialEventId?: string;
 }
@@ -93,6 +97,7 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
   onRemoveAvatar,
   onDeleteStudent,
   onResetPassword,
+  onAdminRoleChanged,
   availableCourses = [],
   initialEventId,
 }) => {
@@ -104,6 +109,8 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
   const [isArchiving, setIsArchiving] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isExcuseModalOpen, setIsExcuseModalOpen] = useState(false);
+  const [isAdminRoleModalOpen, setIsAdminRoleModalOpen] = useState(false);
+  const [isUpdatingAdminRole, setIsUpdatingAdminRole] = useState(false);
   const [isResetPasswordOpen, setIsResetPasswordOpen] = useState(false);
 
   // Photo Upload & Centering/Crop State
@@ -983,25 +990,55 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
         {/* Content Area Below Banner */}
         <div className="flex-1 p-5 pt-1 pb-8 space-y-4 relative z-20 bg-white">
           {/* Subheading Handle */}
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-extrabold text-[#756883] tracking-wider">
-              @{currentStudent.student_id}
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-extrabold text-[#756883] tracking-wider">
+                @{currentStudent.student_id}
+              </p>
+              {currentStudent.is_lsg_admin && (
+                <span className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-[#7026B7]">
+                  <UserCheck className="h-3 w-3" />
+                  LSG Admin
+                </span>
+              )}
+            </div>
             {isArchived ? (
               <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
                 Archived Record
               </span>
             ) : (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setIsExcuseModalOpen(true)}
-                leftIcon={<ShieldCheck className="h-3.5 w-3.5 text-[#7026B7]" />}
-                title="Mark this student excused (auto-present) for an event day"
-              >
-                Mark Excused
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsAdminRoleModalOpen(true)}
+                  leftIcon={
+                    currentStudent.is_lsg_admin ? (
+                      <UserMinus className="h-3.5 w-3.5 text-rose-600" />
+                    ) : (
+                      <UserCheck className="h-3.5 w-3.5 text-[#7026B7]" />
+                    )
+                  }
+                  title={
+                    currentStudent.is_lsg_admin
+                      ? 'Remove LSG Admin (Officer) role from this student'
+                      : 'Assign this student as an LSG Admin (Officer Scanner access)'
+                  }
+                >
+                  {currentStudent.is_lsg_admin ? 'Remove Admin' : 'Assign as Admin'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsExcuseModalOpen(true)}
+                  leftIcon={<ShieldCheck className="h-3.5 w-3.5 text-[#7026B7]" />}
+                  title="Mark this student excused (auto-present) for an event day"
+                >
+                  Mark Excused
+                </Button>
+              </div>
             )}
           </div>
 
@@ -1968,6 +2005,96 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
             : []
         }
       />
+
+      {/* Assign / Remove LSG Admin Confirmation Modal */}
+      <Modal
+        isOpen={isAdminRoleModalOpen && Boolean(currentStudent)}
+        onClose={() => {
+          if (!isUpdatingAdminRole) setIsAdminRoleModalOpen(false);
+        }}
+        title={currentStudent?.is_lsg_admin ? 'Remove LSG Admin Role' : 'Assign as LSG Admin'}
+        maxWidth="md"
+      >
+        <div className="space-y-4 pt-1">
+          {currentStudent?.is_lsg_admin ? (
+            <p className="text-xs text-[#5B4D6B] leading-relaxed">
+              Remove <strong className="text-[#24133F]">{currentStudent.name}</strong> as an LSG Admin?
+              Their Officer Scanner access will be revoked immediately and logging in with{' '}
+              <span className="font-mono font-bold text-[#24133F]">{currentStudent.student_id}</span> will
+              return them to the regular Student App.
+            </p>
+          ) : (
+            <p className="text-xs text-[#5B4D6B] leading-relaxed">
+              Assign <strong className="text-[#24133F]">{currentStudent?.name}</strong> as an LSG Admin (Marshal)?
+              They will be able to log in to the <strong className="text-[#24133F]">Officer App</strong> using their
+              Student ID (<span className="font-mono font-bold text-[#24133F]">{currentStudent?.student_id}</span>)
+              and existing password. You can remove this role anytime.
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1EEF4]">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={isUpdatingAdminRole}
+              onClick={() => setIsAdminRoleModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant={currentStudent?.is_lsg_admin ? 'danger' : 'primary'}
+              size="sm"
+              disabled={isUpdatingAdminRole}
+              leftIcon={
+                isUpdatingAdminRole ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : currentStudent?.is_lsg_admin ? (
+                  <UserMinus className="h-3.5 w-3.5" />
+                ) : (
+                  <UserCheck className="h-3.5 w-3.5" />
+                )
+              }
+              onClick={async () => {
+                if (!currentStudent || isUpdatingAdminRole) return;
+                setIsUpdatingAdminRole(true);
+                try {
+                  if (currentStudent.is_lsg_admin) {
+                    await studentService.removeAsAdmin(currentStudent.id);
+                    setLocalStudent((prev) =>
+                      prev ? { ...prev, is_lsg_admin: false, linked_admin_id: null } : prev
+                    );
+                    toast.success(`Removed LSG Admin role from ${currentStudent.name}.`);
+                  } else {
+                    const res = await studentService.assignAsAdmin(currentStudent.id);
+                    setLocalStudent((prev) =>
+                      prev
+                        ? { ...prev, is_lsg_admin: true, linked_admin_id: res.linked_admin_id }
+                        : prev
+                    );
+                    toast.success(`${currentStudent.name} is now assigned as LSG Admin.`);
+                  }
+                  setIsAdminRoleModalOpen(false);
+                  onAdminRoleChanged?.();
+                } catch (err: any) {
+                  toast.error(
+                    err?.response?.data?.error?.message || 'Failed to update LSG Admin role.'
+                  );
+                } finally {
+                  setIsUpdatingAdminRole(false);
+                }
+              }}
+            >
+              {isUpdatingAdminRole
+                ? 'Updating…'
+                : currentStudent?.is_lsg_admin
+                ? 'Remove Admin'
+                : 'Assign as Admin'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </Drawer>
   );
 };

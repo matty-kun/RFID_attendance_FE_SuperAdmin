@@ -54,6 +54,10 @@ export const studentService = {
     request.patch<StudentRecord>(`/students/${id}`, { password }).then(normalizeStudent),
   archiveStudent: (id: string) => request.post<StudentRecord>(`/students/${id}/archive`, {}).then(normalizeStudent),
   restoreStudent: (id: string) => request.post<StudentRecord>(`/students/${id}/restore`, {}).then(normalizeStudent),
+  assignAsAdmin: (id: string) =>
+    request.post<{ student_id: string; linked_admin_id: string; is_lsg_admin: boolean }>(`/students/${id}/assign-admin`, {}),
+  removeAsAdmin: (id: string) =>
+    request.delete<{ student_id: string; linked_admin_id: null; is_lsg_admin: boolean }>(`/students/${id}/assign-admin`),
   uploadAvatar: (id: string, imageBase64: string) =>
     request.post<{ avatar_url: string }>(`/students/${id}/avatar`, { image: imageBase64 }),
   removeAvatar: (id: string) => request.delete<{ avatar_url: null }>(`/students/${id}/avatar`),
