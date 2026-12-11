@@ -89,8 +89,8 @@ export const useStudentsViewModel = (showArchived = false, termId?: string): Use
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [unassignedPool, setUnassignedPool] = useState<InventoryCard[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sort, setSort] = useState<StudentSortField>('created_at');
-  const [direction, setDirection] = useState<StudentSortDirection>('desc');
+  const [sort, setSort] = useState<StudentSortField>('name');
+  const [direction, setDirection] = useState<StudentSortDirection>('asc');
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 

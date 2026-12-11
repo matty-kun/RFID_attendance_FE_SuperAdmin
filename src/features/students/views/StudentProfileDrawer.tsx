@@ -20,6 +20,7 @@ import {
   Pencil,
   Archive,
   ArchiveRestore,
+  ShieldCheck,
   CreditCard,
   Radio,
   Loader2,
@@ -33,6 +34,7 @@ import {
 } from 'lucide-react';
 import { ResetPasswordModal } from '../../../components/common/ResetPasswordModal';
 import { DeleteStudentConfirmationModal } from './DeleteStudentConfirmationModal';
+import { ExcuseStudentsModal } from './ExcuseStudentsModal';
 import hawiWavingImg from '../../../assets/illustrations/Hawi Waving.png';
 import hawiBoxImg from '../../../assets/illustrations/Hawi Box.png';
 import type { StudentRecord } from '../models';
@@ -101,6 +103,7 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
   const [isArchiveConfirmOpen, setIsArchiveConfirmOpen] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isExcuseModalOpen, setIsExcuseModalOpen] = useState(false);
   const [isResetPasswordOpen, setIsResetPasswordOpen] = useState(false);
 
   // Photo Upload & Centering/Crop State
@@ -1601,6 +1604,17 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                 <p className="text-[11px] font-black tracking-wider text-[#A59AAB] uppercase shrink-0">
                   Scan History
                 </p>
+                {!isArchived && (
+                  <button
+                    type="button"
+                    onClick={() => setIsExcuseModalOpen(true)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#E9DCFA] bg-[#FAF6FE] px-2.5 py-1 text-[11px] font-bold text-[#7026B7] hover:bg-purple-100 transition-colors cursor-pointer"
+                    title="Mark this student excused (auto-present) for an event day"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Mark Excused</span>
+                  </button>
+                )}
                 {scans.length > 0 && (
                   <Dropdown
                     value={selectedEventId}
@@ -1944,6 +1958,15 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
             return await onResetPassword(id, password);
           }
         }}
+      />
+      <ExcuseStudentsModal
+        isOpen={isExcuseModalOpen && Boolean(currentStudent)}
+        onClose={() => setIsExcuseModalOpen(false)}
+        students={
+          currentStudent
+            ? [{ id: currentStudent.id, name: currentStudent.name, student_id: currentStudent.student_id }]
+            : []
+        }
       />
     </Drawer>
   );
