@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Header } from './Header';
 import { UtilityRail } from './UtilityRail';
 import { AdminsDrawer } from '../../features/admins';
 import { AcademicTermsDrawer } from '../academic-terms/AcademicTermsDrawer';
+import { PageSkeleton } from '../common/PageSkeleton';
 
 export const SuperAdminLayout: React.FC = () => {
   const [isAdminsDrawerOpen, setIsAdminsDrawerOpen] = useState(false);
@@ -29,7 +30,9 @@ export const SuperAdminLayout: React.FC = () => {
       <Header />
       <UtilityRail />
       <main className="relative z-0 w-full px-4 pb-9 pt-8 md:pl-[92px] md:pr-10 md:pt-4">
-        <Outlet />
+        <Suspense fallback={<PageSkeleton />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <AdminsDrawer
