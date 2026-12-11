@@ -19,7 +19,6 @@ import {
   X,
   ArrowLeft,
   Loader2,
-  ShieldCheck,
 } from 'lucide-react';
 import { useToast } from '../context';
 import { Button } from '../components/common/Button';
@@ -34,7 +33,6 @@ import {
   AssignOfficersDrawer,
   type AssignedOfficer,
 } from '../features/events/views/AssignOfficersDrawer';
-import { ExcusedStudentsDrawer } from '../features/events/views/ExcusedStudentsDrawer';
 import { adminService } from '../services/adminService';
 import { useAcademicTerm } from '../context/AcademicTermContext';
 import { getEventStatus, getSessionStatus } from '../utils/status';
@@ -493,7 +491,6 @@ export function AttendancePage() {
   };
 
   // Session edit time modal state
-  const [excusedDay, setExcusedDay] = useState<DaySchedule | null>(null);
   const [editingTimeSession, setEditingTimeSession] = useState<{
     dayId: string;
     session: SessionItem;
@@ -1033,17 +1030,6 @@ export function AttendancePage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {day.sessions.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setExcusedDay(day)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9DCFA] bg-[#FAF6FE] px-2.5 py-1 text-[11px] font-bold text-[#7026B7] hover:bg-purple-100 transition-colors cursor-pointer"
-                        title="Manage excused students (auto-present) for this day"
-                      >
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        <span>Excused</span>
-                      </button>
-                    )}
                     {day.dayId !== 'd1' && day.sessions.length === 0 && (
                       <button
                         type="button"
@@ -1721,22 +1707,6 @@ export function AttendancePage() {
         initialStart={startTimeInput}
         initialEnd={endTimeInput}
         onSave={handleSaveEditTime}
-      />
-
-      {/* Excused Students Drawer */}
-      <ExcusedStudentsDrawer
-        isOpen={Boolean(excusedDay)}
-        onClose={() => setExcusedDay(null)}
-        eventName={eventData?.name || ''}
-        dayLabel={excusedDay?.dayLabel || ''}
-        sessions={
-          excusedDay?.sessions.map((s) => ({
-            id: s.id,
-            name: s.name,
-            timeWindow: s.timeWindow,
-          })) || []
-        }
-        termId={selectedTerm?.id}
       />
 
       {/* Delete Event Confirmation Modal */}

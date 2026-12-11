@@ -14,6 +14,7 @@ import { BulkStudentImportModal } from './BulkStudentImportModal';
 import { BulkPhotoImportModal } from './BulkPhotoImportModal';
 import { RegisterActionsDropdown } from './RegisterActionsDropdown';
 import { StudentProfileDrawer } from './StudentProfileDrawer';
+import { ExcuseStudentsModal } from './ExcuseStudentsModal';
 import { studentService } from '../services/studentService';
 import { useAcademicTerm } from '../../../context/AcademicTermContext';
 import type { StudentRecord } from '../models';
@@ -34,6 +35,7 @@ import {
   Link2Off,
   Trash2,
   CheckCircle2,
+  ShieldCheck,
   Calendar,
 } from 'lucide-react';
 import hawiTapCardImg from '../../../assets/illustrations/Hawi Tap Card.png';
@@ -107,6 +109,7 @@ export const StudentsView: React.FC = () => {
   const [cardStatusFilter, setCardStatusFilter] = useState<'all' | 'with_card' | 'claimed' | 'unclaimed' | 'without_card'>('all');
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [pendingBulkAction, setPendingBulkAction] = useState<BulkStudentAction | null>(null);
+  const [isBulkExcuseOpen, setIsBulkExcuseOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const isBulkDeleteConfirmed =
@@ -490,6 +493,7 @@ export const StudentsView: React.FC = () => {
           <aside aria-label="Bulk student actions" aria-live="polite" className="flex h-9 w-full shrink-0 gap-1 2xl:absolute 2xl:right-[calc(100%+16px)] 2xl:top-12 2xl:h-auto 2xl:w-32 2xl:flex-col">
             {selectedStudents.length > 0 && (
               <>
+                {studentTab === 'active' && <button type="button" disabled={bulkBusy} onClick={() => setIsBulkExcuseOpen(true)} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-bold text-[#7026B7] transition-colors hover:bg-purple-100 focus-visible:outline-2 focus-visible:outline-[#7026B7] disabled:opacity-40"><ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Mark Excused</button>}
                 {studentTab === 'active' && <button type="button" disabled={bulkBusy} onClick={() => setPendingBulkAction('archive')} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-[#7026B7] transition-colors hover:bg-purple-100 focus-visible:outline-2 focus-visible:outline-[#7026B7] disabled:opacity-40"><Archive className="h-3.5 w-3.5 shrink-0" /> Archive</button>}
                 <button type="button" disabled={bulkBusy || selectedWithCards.length > 0} onClick={() => setPendingBulkAction('delete')} title={selectedWithCards.length > 0 ? 'Students with linked cards cannot be deleted. Return cards first.' : 'Delete selected students'} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-rose-500 disabled:opacity-40"><Trash2 className="h-3.5 w-3.5 shrink-0" /> Delete</button>
                 {studentTab === 'active' && <button type="button" disabled={!selectedWithCards.length || bulkBusy} onClick={() => setPendingBulkAction('unlink')} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-40"><Link2Off className="h-3.5 w-3.5 shrink-0" /> Return cards</button>}
@@ -827,6 +831,18 @@ export const StudentsView: React.FC = () => {
         onSmartSync={handleSmartSync}
         targetTerm={selectedTerm || activeTerm}
         existingStudents={students}
+      />
+
+      {/* Modal: Bulk Mark Excused */}
+      <ExcuseStudentsModal
+        isOpen={isBulkExcuseOpen}
+        onClose={() => setIsBulkExcuseOpen(false)}
+        students={selectedStudents.map((s) => ({
+          id: s.id,
+          name: s.name,
+          student_id: s.student_id,
+        }))}
+        onSuccess={() => setSelectedStudentIds([])}
       />
 
       {/* Modal: Bulk Photo Import */}
