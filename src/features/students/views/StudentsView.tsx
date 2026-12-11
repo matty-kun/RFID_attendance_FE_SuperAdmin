@@ -568,7 +568,7 @@ export const StudentsView: React.FC = () => {
                             </p>
                             {student.is_lsg_admin && (
                               <span className="inline-flex items-center rounded-md bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-[9.5px] font-bold text-[#7026B7]">
-                                LSG
+                                Admin
                               </span>
                             )}
                           </div>
