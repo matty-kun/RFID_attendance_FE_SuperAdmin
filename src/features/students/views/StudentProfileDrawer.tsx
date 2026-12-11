@@ -987,10 +987,21 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
             <p className="text-xs font-extrabold text-[#756883] tracking-wider">
               @{currentStudent.student_id}
             </p>
-            {isArchived && (
+            {isArchived ? (
               <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
                 Archived Record
               </span>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setIsExcuseModalOpen(true)}
+                leftIcon={<ShieldCheck className="h-3.5 w-3.5 text-[#7026B7]" />}
+                title="Mark this student excused (auto-present) for an event day"
+              >
+                Mark Excused
+              </Button>
             )}
           </div>
 
@@ -1604,17 +1615,6 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                 <p className="text-[11px] font-black tracking-wider text-[#A59AAB] uppercase shrink-0">
                   Scan History
                 </p>
-                {!isArchived && (
-                  <button
-                    type="button"
-                    onClick={() => setIsExcuseModalOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#E9DCFA] bg-[#FAF6FE] px-2.5 py-1 text-[11px] font-bold text-[#7026B7] hover:bg-purple-100 transition-colors cursor-pointer"
-                    title="Mark this student excused (auto-present) for an event day"
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>Mark Excused</span>
-                  </button>
-                )}
                 {scans.length > 0 && (
                   <Dropdown
                     value={selectedEventId}
