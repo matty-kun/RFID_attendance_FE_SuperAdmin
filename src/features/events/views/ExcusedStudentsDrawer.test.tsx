@@ -83,8 +83,11 @@ describe('ExcusedStudentsDrawer', () => {
       />
     );
 
-    // Wait for roster to load
+    // Wait for roster to load (Search Roster is default tab)
     await waitFor(() => expect(mockGetStudents).toHaveBeenCalled());
+
+    // Switch to Paste / Upload List tab
+    fireEvent.click(screen.getByRole('button', { name: /Paste \/ Upload List/i }));
 
     const textarea = screen.getByPlaceholderText(/Paste student names or IDs/i);
     fireEvent.change(textarea, {
