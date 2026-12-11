@@ -8,7 +8,7 @@ import { EmptyState } from '../../../components/common/EmptyState';
 import { LoadingState } from '../../../components/common/LoadingState';
 import { DeleteAdminConfirmationModal } from './DeleteAdminConfirmationModal';
 import { AdminProfileDrawer } from './AdminProfileDrawer';
-import { Archive, ExternalLink, Eye, EyeOff, Plus, Search, Shield, UserCheck, Users } from 'lucide-react';
+import { Archive, ExternalLink, Eye, EyeOff, Plus, Search, Shield, UserCheck, UserCog, Users } from 'lucide-react';
 import { cn } from '../../../utils/cn';
 import { useAuth } from '../../auth/context/AuthContext';
 
@@ -365,6 +365,7 @@ export const AdminsView: React.FC<AdminsViewProps> = ({ isDrawer = false }) => {
                   className="sr-only"
                 />
                 <div className="font-bold text-xs text-purple-900 flex items-center gap-1.5">
+                  <UserCog className="w-3.5 h-3.5 text-purple-700" />
                   Super Admin
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
