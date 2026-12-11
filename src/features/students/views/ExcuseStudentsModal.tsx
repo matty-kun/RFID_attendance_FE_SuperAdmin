@@ -27,6 +27,21 @@ interface DayGroup {
   sessions: SessionRecord[];
 }
 
+// Module-level cache so opening Mark Excused is instant (stale-while-revalidate)
+const CACHE_TTL_MS = 120_000;
+let cachedEvents: { data: EventRecord[]; ts: number } | null = null;
+const cachedSessionsByEvent = new Map<string, { data: SessionRecord[]; ts: number }>();
+
+function pickPreferredEventId(list: EventRecord[]): string {
+  if (list.length === 0) return '';
+  const today = new Date().toISOString().slice(0, 10);
+  const preferred =
+    list.find((e: any) => e.is_active) ||
+    list.find((e) => e.end_date >= today) ||
+    list[0];
+  return preferred.id;
+}
+
 function formatDateShort(dateStr: string): string {
   if (!dateStr) return '';
   const d = new Date(`${dateStr.slice(0, 10)}T00:00:00+08:00`);
@@ -40,11 +55,16 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
   students,
   onSuccess,
 }) => {
-  const [events, setEvents] = useState<EventRecord[]>([]);
+  const [events, setEvents] = useState<EventRecord[]>(() => cachedEvents?.data ?? []);
   const [loadingEvents, setLoadingEvents] = useState(false);
-  const [selectedEventId, setSelectedEventId] = useState('');
+  const [selectedEventId, setSelectedEventId] = useState(() =>
+    cachedEvents ? pickPreferredEventId(cachedEvents.data) : ''
+  );
 
-  const [sessions, setSessions] = useState<SessionRecord[]>([]);
+  const [sessions, setSessions] = useState<SessionRecord[]>(() => {
+    const initEventId = cachedEvents ? pickPreferredEventId(cachedEvents.data) : '';
+    return (initEventId && cachedSessionsByEvent.get(initEventId)?.data) || [];
+  });
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
@@ -61,29 +81,42 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
   const isSingle = students.length === 1;
   const singleStudent = isSingle ? students[0] : null;
 
-  // Load events on open
+  // Load events on open (instant from cache, silent background refresh if stale)
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    setLoadingEvents(true);
+    const now = Date.now();
+
+    if (cachedEvents && cachedEvents.data.length > 0) {
+      setEvents(cachedEvents.data);
+      const preferredId = pickPreferredEventId(cachedEvents.data);
+      setSelectedEventId((prev) => prev || preferredId);
+      setLoadingEvents(false);
+      if (now - cachedEvents.ts < CACHE_TTL_MS) {
+        return () => {
+          active = false;
+        };
+      }
+    } else {
+      setLoadingEvents(true);
+    }
+
     request
       .get<EventRecord[] | { events?: EventRecord[] }>('/events')
       .then((res) => {
         if (!active) return;
         const list = Array.isArray(res) ? res : res?.events ?? [];
+        cachedEvents = { data: list, ts: Date.now() };
         setEvents(list);
         if (list.length > 0) {
-          const preferred =
-            list.find((e: any) => e.is_active) ||
-            list.find((e) => e.end_date >= new Date().toISOString().slice(0, 10)) ||
-            list[0];
-          setSelectedEventId(preferred.id);
+          const preferredId = pickPreferredEventId(list);
+          setSelectedEventId((prev) => (prev && list.some((e) => e.id === prev) ? prev : preferredId));
         } else {
           setSelectedEventId('');
         }
       })
       .catch(() => {
-        if (active) setEvents([]);
+        if (active && !cachedEvents) setEvents([]);
       })
       .finally(() => {
         if (active) setLoadingEvents(false);
@@ -93,14 +126,28 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
     };
   }, [isOpen]);
 
-  // Load sessions for selected event
+  // Load sessions for selected event (instant from cache, silent background refresh if stale)
   useEffect(() => {
     if (!isOpen || !selectedEventId) {
-      setSessions([]);
+      if (!selectedEventId) setSessions([]);
       return;
     }
     let active = true;
-    setLoadingSessions(true);
+    const now = Date.now();
+    const cached = cachedSessionsByEvent.get(selectedEventId);
+
+    if (cached) {
+      setSessions(cached.data);
+      setLoadingSessions(false);
+      if (now - cached.ts < CACHE_TTL_MS) {
+        return () => {
+          active = false;
+        };
+      }
+    } else {
+      setLoadingSessions(true);
+    }
+
     request
       .get<SessionRecord[] | { sessions?: SessionRecord[] }>(`/events/${selectedEventId}/sessions`)
       .then((res) => {
@@ -108,10 +155,11 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
         const list = (Array.isArray(res) ? res : res?.sessions ?? []).filter(
           (s) => !s.name.startsWith('[CANCELLED]')
         );
+        cachedSessionsByEvent.set(selectedEventId, { data: list, ts: Date.now() });
         setSessions(list);
       })
       .catch(() => {
-        if (active) setSessions([]);
+        if (active && !cached) setSessions([]);
       })
       .finally(() => {
         if (active) setLoadingSessions(false);
@@ -242,7 +290,6 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
       isOpen={isOpen}
       onClose={saving ? () => {} : onClose}
       title={isSingle ? `Mark Excused · ${singleStudent?.name}` : `Mark ${students.length} Students Excused`}
-      description="Excused students are automatically counted as Present for the selected event day."
       maxWidth="md"
     >
       <div className="space-y-4 pt-1">
