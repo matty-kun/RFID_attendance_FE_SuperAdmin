@@ -998,7 +998,7 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
               {currentStudent.is_lsg_admin && (
                 <span className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10px] font-bold text-[#7026B7]">
                   <UserCheck className="h-3 w-3" />
-                  LSG Admin
+                  Admin
                 </span>
               )}
             </div>
@@ -1022,8 +1022,8 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                   }
                   title={
                     currentStudent.is_lsg_admin
-                      ? 'Remove LSG Admin (Officer) role from this student'
-                      : 'Assign this student as an LSG Admin (Officer Scanner access)'
+                      ? 'Remove Admin role from this student'
+                      : 'Assign this student as an Admin'
                   }
                 >
                   {currentStudent.is_lsg_admin ? 'Remove Admin' : 'Assign as Admin'}
@@ -2012,20 +2012,20 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
         onClose={() => {
           if (!isUpdatingAdminRole) setIsAdminRoleModalOpen(false);
         }}
-        title={currentStudent?.is_lsg_admin ? 'Remove LSG Admin Role' : 'Assign as LSG Admin'}
+        title={currentStudent?.is_lsg_admin ? 'Remove Admin Role' : 'Assign as Admin'}
         maxWidth="md"
       >
         <div className="space-y-4 pt-1">
           {currentStudent?.is_lsg_admin ? (
             <p className="text-xs text-[#5B4D6B] leading-relaxed">
-              Remove <strong className="text-[#24133F]">{currentStudent.name}</strong> as an LSG Admin?
+              Remove <strong className="text-[#24133F]">{currentStudent.name}</strong> as an Admin?
               Their Admin access in the <strong className="text-[#24133F]">Presnt App</strong> will be revoked immediately and logging in with{' '}
               <span className="font-mono font-bold text-[#24133F]">{currentStudent.student_id}</span> will
               return them to student access.
             </p>
           ) : (
             <p className="text-xs text-[#5B4D6B] leading-relaxed">
-              Assign <strong className="text-[#24133F]">{currentStudent?.name}</strong> as an LSG Admin?
+              Assign <strong className="text-[#24133F]">{currentStudent?.name}</strong> as an Admin?
               They will be able to log in to the <strong className="text-[#24133F]">Presnt App</strong>{' '}
               <strong className="text-[#24133F]">as Admin</strong> using their
               Student ID (<span className="font-mono font-bold text-[#24133F]">{currentStudent?.student_id}</span>)
@@ -2066,7 +2066,7 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                     setLocalStudent((prev) =>
                       prev ? { ...prev, is_lsg_admin: false, linked_admin_id: null } : prev
                     );
-                    toast.success(`Removed LSG Admin role from ${currentStudent.name}.`);
+                    toast.success(`Removed Admin role from ${currentStudent.name}.`);
                   } else {
                     const res = await studentService.assignAsAdmin(currentStudent.id);
                     setLocalStudent((prev) =>
@@ -2074,13 +2074,13 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
                         ? { ...prev, is_lsg_admin: true, linked_admin_id: res.linked_admin_id }
                         : prev
                     );
-                    toast.success(`${currentStudent.name} is now assigned as LSG Admin.`);
+                    toast.success(`${currentStudent.name} is now assigned as Admin.`);
                   }
                   setIsAdminRoleModalOpen(false);
                   onAdminRoleChanged?.();
                 } catch (err: any) {
                   toast.error(
-                    err?.response?.data?.error?.message || 'Failed to update LSG Admin role.'
+                    err?.response?.data?.error?.message || 'Failed to update Admin role.'
                   );
                 } finally {
                   setIsUpdatingAdminRole(false);
