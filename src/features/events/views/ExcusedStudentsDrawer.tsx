@@ -81,7 +81,7 @@ export const ExcusedStudentsDrawer: React.FC<ExcusedStudentsDrawerProps> = ({
 
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
   const [reason, setReason] = useState('Contestant');
-  const [inputMode, setInputMode] = useState<'paste' | 'search'>('paste');
+  const [inputMode, setInputMode] = useState<'search' | 'paste'>('search');
   const [pastedText, setPastedText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [manualSelectedIds, setManualSelectedIds] = useState<string[]>([]);
@@ -442,18 +442,6 @@ export const ExcusedStudentsDrawer: React.FC<ExcusedStudentsDrawerProps> = ({
             <div className="flex gap-1.5">
               <button
                 type="button"
-                onClick={() => setInputMode('paste')}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  inputMode === 'paste'
-                    ? 'bg-[#7026B7] text-white'
-                    : 'text-[#756883] hover:bg-purple-50'
-                }`}
-              >
-                <ClipboardList className="h-3.5 w-3.5" />
-                Paste / Upload List
-              </button>
-              <button
-                type="button"
                 onClick={() => setInputMode('search')}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                   inputMode === 'search'
@@ -464,6 +452,18 @@ export const ExcusedStudentsDrawer: React.FC<ExcusedStudentsDrawerProps> = ({
                 <Search className="h-3.5 w-3.5" />
                 Search Roster
                 {manualSelectedIds.length > 0 && ` (${manualSelectedIds.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setInputMode('paste')}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                  inputMode === 'paste'
+                    ? 'bg-[#7026B7] text-white'
+                    : 'text-[#756883] hover:bg-purple-50'
+                }`}
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                Paste / Upload List
               </button>
             </div>
 
