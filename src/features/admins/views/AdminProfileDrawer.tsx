@@ -8,6 +8,7 @@ import { EmptyState } from '../../../components/common/EmptyState';
 import { LoadingState } from '../../../components/common/LoadingState';
 import { ResetPasswordModal } from '../../../components/common/ResetPasswordModal';
 import type { AdminCheckpointActivityPage, AdminCheckpointActivityRecord, AdminRecord, UpdateAdminPayload } from '../models';
+import { formatAdminAccount } from '../utils/formatAdminAccount';
 import hawiBoxImg from '../../../assets/illustrations/Hawi Box.png';
 
 interface AdminProfileDrawerProps {
@@ -301,25 +302,30 @@ export const AdminProfileDrawer: React.FC<AdminProfileDrawerProps> = ({
             </div>
 
             {/* Subtle Administrator Account & Password below Overview */}
-            <div className="mt-2.5 flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5 text-xs">
-              <div className="flex items-center gap-2 min-w-0 pr-2">
-                <Mail className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                <span className="text-[10px] font-bold text-slate-400 uppercase">Account</span>
-                <span className="font-semibold text-slate-700 truncate text-xs">
-                  {admin.email}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsResetPasswordOpen(true)}
-                disabled={Boolean(admin.archived_at)}
-                title={admin.archived_at ? 'Restore administrator before resetting password' : 'Reset password'}
-                className="inline-flex shrink-0 items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-[#7026B7] transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <KeyRound className="h-3.5 w-3.5 text-[#7026B7]" />
-                <span>Reset Password</span>
-              </button>
-            </div>
+            {(() => {
+              const acct = formatAdminAccount(admin.email);
+              return (
+                <div className="mt-2.5 flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/60 px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center gap-2 min-w-0 pr-2">
+                    <Mail className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">{acct.label}</span>
+                    <span className="font-semibold text-slate-700 truncate text-xs">
+                      {acct.display}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsResetPasswordOpen(true)}
+                    disabled={Boolean(admin.archived_at)}
+                    title={admin.archived_at ? 'Restore administrator before resetting password' : 'Reset password'}
+                    className="inline-flex shrink-0 items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-[#7026B7] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-[#7026B7]" />
+                    <span>Reset Password</span>
+                  </button>
+                </div>
+              );
+            })()}
           </section>
 
           <section aria-label="Assignment history" className="pt-1">
@@ -380,14 +386,17 @@ export const AdminProfileDrawer: React.FC<AdminProfileDrawerProps> = ({
     <ResetPasswordModal
       isOpen={isResetPasswordOpen && Boolean(admin)}
       onClose={() => setIsResetPasswordOpen(false)}
-      account={admin ? {
-        id: admin.id,
-        name: admin.name,
-        email: admin.email,
-        identifier: admin.role === 'super_admin' ? 'Super Admin' : 'Admin',
-        type: 'Admin',
-        avatarUrl: admin.avatar_url,
-      } : null}
+      account={admin ? (() => {
+        const acct = formatAdminAccount(admin.email);
+        return {
+          id: admin.id,
+          name: admin.name,
+          email: acct.isStudentId ? undefined : acct.display,
+          identifier: acct.isStudentId ? acct.display : (admin.role === 'super_admin' ? 'Super Admin' : 'Admin'),
+          type: 'Admin' as const,
+          avatarUrl: admin.avatar_url,
+        };
+      })() : null}
       onReset={async (id, password) => {
         if (onResetPassword) {
           return await onResetPassword(id, password);

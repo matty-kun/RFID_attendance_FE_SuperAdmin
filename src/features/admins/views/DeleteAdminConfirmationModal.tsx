@@ -12,6 +12,7 @@ import { Modal } from '../../../components/common/Modal';
 import { Button } from '../../../components/common/Button';
 import { Input } from '../../../components/common/Input';
 import type { AdminRecord } from '../models';
+import { formatAdminAccount } from '../utils/formatAdminAccount';
 import hawiTrashCanImg from '../../../assets/illustrations/Hawi Trash Can.png';
 
 export interface DeleteAdminConfirmationModalProps {
@@ -41,7 +42,8 @@ export const DeleteAdminConfirmationModal: React.FC<DeleteAdminConfirmationModal
 
   if (!admin) return null;
 
-  const targetIdentifier = admin.email.toLowerCase();
+  const acct = formatAdminAccount(admin.email);
+  const targetIdentifier = acct.display.toLowerCase();
   const isMatch = confirmInput.trim().toLowerCase() === targetIdentifier;
 
   const initials = admin.name
@@ -90,7 +92,7 @@ export const DeleteAdminConfirmationModal: React.FC<DeleteAdminConfirmationModal
             {admin.avatar_url ? <img src={admin.avatar_url} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" /> : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#DFE8F8] text-xs font-black text-[#294B85]">{initials}</div>}
             <div className="min-w-0">
               <p className="text-sm font-bold text-[#24133F] truncate">{admin.name}</p>
-              <p className="text-xs text-[#756883] truncate">{admin.email}</p>
+              <p className="text-xs text-[#756883] truncate">{acct.display}</p>
               <span className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#E9D5FF] bg-[#F4EFFB] px-2 py-0.5 text-[10px] font-bold text-[#7026B7]"><Shield className="h-3 w-3" />{admin.role === 'super_admin' ? 'Super Admin' : 'Admin'}</span>
             </div>
           </div>
@@ -113,7 +115,7 @@ export const DeleteAdminConfirmationModal: React.FC<DeleteAdminConfirmationModal
             <div className="flex items-start gap-2.5 text-[11px] leading-relaxed text-[#7A1C25]">
               <UserX className="h-4 w-4 shrink-0 text-[#EF3340] mt-0.5" />
               <span>
-                Administrator record and Supabase login account (<code className="font-mono font-bold text-[#24133F]">{admin.email}</code>) will be permanently deleted.
+                Administrator record and login account (<code className="font-mono font-bold text-[#24133F]">{acct.display}</code>) will be permanently deleted.
               </span>
             </div>
 
@@ -130,7 +132,7 @@ export const DeleteAdminConfirmationModal: React.FC<DeleteAdminConfirmationModal
         <div className="space-y-1.5 pt-0.5">
           <div className="flex items-center justify-between text-xs">
             <label className="font-semibold text-[#24133F]">
-              To confirm, type email <strong className="font-mono font-bold text-[#EF3340] bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 select-all">{admin.email}</strong> below:
+              To confirm, type {acct.isStudentId ? 'Student ID' : 'email'} <strong className="font-mono font-bold text-[#EF3340] bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 select-all">{acct.display}</strong> below:
             </label>
             {isMatch && (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 animate-in fade-in">
@@ -142,7 +144,7 @@ export const DeleteAdminConfirmationModal: React.FC<DeleteAdminConfirmationModal
           <Input
             value={confirmInput}
             onChange={(e) => setConfirmInput(e.target.value)}
-            placeholder={`Type ${admin.email} to confirm`}
+            placeholder={`Type ${acct.display} to confirm`}
             autoFocus
             disabled={isDeleting}
             className={`font-mono text-xs transition-all ${
