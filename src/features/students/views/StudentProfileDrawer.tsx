@@ -2019,14 +2019,15 @@ export const StudentProfileDrawer: React.FC<StudentProfileDrawerProps> = ({
           {currentStudent?.is_lsg_admin ? (
             <p className="text-xs text-[#5B4D6B] leading-relaxed">
               Remove <strong className="text-[#24133F]">{currentStudent.name}</strong> as an LSG Admin?
-              Their Officer Scanner access will be revoked immediately and logging in with{' '}
+              Their Admin access in the <strong className="text-[#24133F]">Presnt App</strong> will be revoked immediately and logging in with{' '}
               <span className="font-mono font-bold text-[#24133F]">{currentStudent.student_id}</span> will
-              return them to the regular Student App.
+              return them to student access.
             </p>
           ) : (
             <p className="text-xs text-[#5B4D6B] leading-relaxed">
-              Assign <strong className="text-[#24133F]">{currentStudent?.name}</strong> as an LSG Admin (Marshal)?
-              They will be able to log in to the <strong className="text-[#24133F]">Officer App</strong> using their
+              Assign <strong className="text-[#24133F]">{currentStudent?.name}</strong> as an LSG Admin?
+              They will be able to log in to the <strong className="text-[#24133F]">Presnt App</strong>{' '}
+              <strong className="text-[#24133F]">as Admin</strong> using their
               Student ID (<span className="font-mono font-bold text-[#24133F]">{currentStudent?.student_id}</span>)
               and existing password. You can remove this role anytime.
             </p>
