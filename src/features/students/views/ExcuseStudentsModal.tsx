@@ -27,8 +27,6 @@ interface DayGroup {
   sessions: SessionRecord[];
 }
 
-const REASON_PRESETS = ['Contestant', 'Event Committee', 'Official Business'];
-
 function formatDateShort(dateStr: string): string {
   if (!dateStr) return '';
   const d = new Date(`${dateStr.slice(0, 10)}T00:00:00+08:00`);
@@ -51,7 +49,6 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
 
-  const [reason, setReason] = useState('Contestant');
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
 
@@ -69,7 +66,6 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
     if (!isOpen) return;
     let active = true;
     setLoadingEvents(true);
-    setReason('Contestant');
     request
       .get<EventRecord[] | { events?: EventRecord[] }>('/events')
       .then((res) => {
@@ -199,13 +195,13 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
   }, [isOpen, singleStudent, currentDay]);
 
   const handleConfirm = async () => {
-    if (selectedSessionIds.length === 0 || students.length === 0 || !reason.trim()) return;
+    if (selectedSessionIds.length === 0 || students.length === 0) return;
     setSaving(true);
     try {
       const res = await request.post<{ excused_students_count: number }>('/attendance/excused', {
         session_ids: selectedSessionIds,
         student_ids: students.map((s) => s.id),
-        reason: reason.trim(),
+        reason: 'Excused',
       });
       toast.success(
         isSingle
@@ -342,8 +338,8 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
               <div className="min-w-0">
                 <p className="font-bold text-emerald-900">Already excused on this day</p>
                 <p className="text-[11px] text-emerald-700 truncate">
-                  Reason: {existingExcuse.excuse_reason} ({existingExcuse.session_ids.length} session
-                  {existingExcuse.session_ids.length === 1 ? '' : 's'})
+                  {existingExcuse.session_ids.length} session
+                  {existingExcuse.session_ids.length === 1 ? '' : 's'} covered
                 </p>
               </div>
             </div>
@@ -359,35 +355,6 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
           </div>
         )}
 
-        {/* 3. Reason + Quick Presets */}
-        <div className="space-y-2">
-          <label className="block text-xs font-bold text-[#24133F]">Reason</label>
-          <input
-            type="text"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Sidlak Contestant, Event Committee"
-            maxLength={160}
-            className="w-full rounded-xl border border-[#E5E0EB] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#24133F] placeholder:text-[#A59AAB] focus:border-[#7026B7] focus:outline-none"
-          />
-          <div className="flex flex-wrap gap-1.5">
-            {REASON_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => setReason(preset)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
-                  reason === preset
-                    ? 'bg-[#7026B7] text-white'
-                    : 'bg-[#F4EFFB] text-[#7026B7] hover:bg-purple-100'
-                }`}
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Actions */}
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F1EEF4]">
           <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={saving}>
@@ -398,7 +365,7 @@ export const ExcuseStudentsModal: React.FC<ExcuseStudentsModalProps> = ({
             variant="primary"
             size="sm"
             onClick={() => void handleConfirm()}
-            disabled={saving || selectedSessionIds.length === 0 || !reason.trim() || students.length === 0}
+            disabled={saving || selectedSessionIds.length === 0 || students.length === 0}
             leftIcon={saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
           >
             {saving ? 'Saving…' : existingExcuse ? 'Update Excuse' : 'Mark Excused'}
