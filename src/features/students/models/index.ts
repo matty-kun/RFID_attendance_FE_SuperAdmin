@@ -10,6 +10,8 @@ export interface StudentRecord {
   card_number?: string | null;
   card_id?: string | null;
   card_claimed_at?: string | null;
+  is_lsg_admin?: boolean;
+  linked_admin_id?: string | null;
   avatar_url?: string | null;
   created_at: string;
   updated_at?: string;
@@ -49,6 +51,8 @@ export interface UpdateStudentPayload {
   card_number?: string | null;
   card_id?: string | null;
   card_claimed_at?: string | null;
+  is_lsg_admin?: boolean;
+  linked_admin_id?: string | null;
   avatar_url?: string | null;
   password?: string;
 }

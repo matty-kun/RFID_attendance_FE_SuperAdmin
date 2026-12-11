@@ -562,9 +562,16 @@ export const StudentsView: React.FC = () => {
                           className="h-8 w-8 group-hover:scale-105 transition-transform"
                         />
                         <div>
-                          <p className="font-bold text-slate-900 leading-snug group-hover:text-brand-700 transition-colors">
-                            {student.name}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-bold text-slate-900 leading-snug group-hover:text-brand-700 transition-colors">
+                              {student.name}
+                            </p>
+                            {student.is_lsg_admin && (
+                              <span className="inline-flex items-center rounded-md bg-purple-50 border border-purple-200 px-1.5 py-0.5 text-[9.5px] font-bold text-[#7026B7]">
+                                LSG
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[10px] font-mono text-slate-500">{student.student_id}</p>
                         </div>
                       </div>
@@ -802,6 +809,7 @@ export const StudentsView: React.FC = () => {
         onDeleteStudent={handleDeleteStudent}
         onUploadAvatar={uploadStudentAvatar}
         onRemoveAvatar={removeStudentAvatar}
+        onAdminRoleChanged={() => void loadStudents()}
         availableCourses={courses}
       />
 
