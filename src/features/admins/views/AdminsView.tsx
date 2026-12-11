@@ -8,6 +8,7 @@ import { EmptyState } from '../../../components/common/EmptyState';
 import { LoadingState } from '../../../components/common/LoadingState';
 import { DeleteAdminConfirmationModal } from './DeleteAdminConfirmationModal';
 import { AdminProfileDrawer } from './AdminProfileDrawer';
+import { formatAdminAccount } from '../utils/formatAdminAccount';
 import { Archive, ExternalLink, Eye, EyeOff, Plus, Search, Shield, UserCheck, UserCog, Users } from 'lucide-react';
 import { cn } from '../../../utils/cn';
 import { useAuth } from '../../auth/context/AuthContext';
@@ -172,7 +173,7 @@ export const AdminsView: React.FC<AdminsViewProps> = ({ isDrawer = false }) => {
                         )}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-slate-400">{admin.email}</p>
+                    <p className="mt-0.5 truncate text-xs text-slate-400">{formatAdminAccount(admin.email).display}</p>
                   </div>
                 </div>
 
