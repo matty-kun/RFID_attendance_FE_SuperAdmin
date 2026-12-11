@@ -1,18 +1,57 @@
 import { useEffect, useRef, useState } from 'react';
-import { GraduationCap, LogOut, Shield } from 'lucide-react';
+import { Camera, GraduationCap, LogOut, Shield } from 'lucide-react';
 import { useAuth } from '../../features/auth';
+import { toast } from '../../context';
+import { adminService } from '../../services/adminService';
 import packageJson from '../../../package.json';
 import { DeleteConfirmationModal } from '../common/DeleteConfirmationModal';
+import { ImageCropModal } from '../common/ImageCropModal';
 import hawiWavingImg from '../../assets/illustrations/Hawi Waving.png';
 
 export function UtilityRail() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [isSignOutConfirmOpen, setIsSignOutConfirmOpen] = useState(false);
+  const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLElement>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const toggle = () => setIsOpen(open => !open);
+
+  const handleAvatarFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpe?g|png|webp)$/i.test(file.type)) {
+      toast.error('Please select a JPG, PNG, or WebP image.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setIsOpen(false);
+        setCropImageSrc(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleConfirmAvatarCrop = async (croppedBase64: string) => {
+    if (!user?.id) return;
+    setIsUploadingAvatar(true);
+    try {
+      await adminService.uploadAdminAvatar(user.id, croppedBase64);
+      await refreshUser();
+      setCropImageSrc(null);
+      toast.success('Profile photo updated.');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error?.message || 'Failed to update profile photo.');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
 
   // Close when clicking outside both the bubble and the rail
   useEffect(() => {
@@ -111,13 +150,22 @@ export function UtilityRail() {
           <div className="space-y-2">
             {/* Header with Avatar, Name, Email */}
               <div className="flex items-center gap-2.5 min-w-0 pb-2.5 border-b border-slate-100">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#DFE8F8] text-[#294B85] font-extrabold text-xs">
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  title="Change profile photo"
+                  aria-label="Change profile photo"
+                  className="group relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#DFE8F8] text-[#294B85] font-extrabold text-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-[#7026B7]"
+                >
                   {user?.avatar_url ? (
                     <img src={user.avatar_url} alt="" className="h-full w-full rounded-xl object-cover" />
                   ) : (
                     initials
                   )}
-                </div>
+                  <span className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/50 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                    <Camera className="h-4 w-4 text-white" />
+                  </span>
+                </button>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1">
                     <p className="text-xs font-bold text-[#24133F] truncate">{user?.name || 'Administrator'}</p>
@@ -151,6 +199,26 @@ export function UtilityRail() {
           <div className="absolute -left-1.5 bottom-3.5 h-3 w-3 rotate-45 border-b border-l border-slate-200/90 bg-white pointer-events-none" />
         </div>
       )}
+
+      {/* Hidden Avatar File Input */}
+      <input
+        ref={avatarInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={handleAvatarFileSelected}
+      />
+
+      {/* Profile Photo Crop & Rotate Modal */}
+      <ImageCropModal
+        isOpen={Boolean(cropImageSrc)}
+        onClose={() => {
+          if (!isUploadingAvatar) setCropImageSrc(null);
+        }}
+        imageSrc={cropImageSrc}
+        onConfirmCrop={handleConfirmAvatarCrop}
+        isSaving={isUploadingAvatar}
+      />
 
       {/* Sign Out Confirmation Modal */}
       <DeleteConfirmationModal
