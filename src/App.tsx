@@ -5,6 +5,7 @@ import { ToastProvider, AcademicTermProvider } from './context';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { SuperAdminLayout } from './components/layout/SuperAdminLayout';
 import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
+import { AuthBootLoader } from './components/common/PageSkeleton';
 import { LoginPage } from './pages/LoginPage';
 
 // Lazy-loaded Domain Page Routes (reduces initial /login bundle size significantly)
@@ -42,12 +43,6 @@ const NotFoundPage = lazy(() =>
   import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
 );
 
-const PageLoader: React.FC = () => (
-  <div className="flex min-h-[50vh] items-center justify-center">
-    <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#E9DCFA] border-t-[#7026B7]" />
-  </div>
-);
-
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
@@ -55,7 +50,7 @@ export const App: React.FC = () => {
         <ToastProvider>
           <AcademicTermProvider>
             <NetworkStatusBanner />
-            <Suspense fallback={<PageLoader />}>
+            <Suspense fallback={<AuthBootLoader />}>
               <Routes>
               {/* Public Authentication Route */}
               <Route path="/login" element={<LoginPage />} />
