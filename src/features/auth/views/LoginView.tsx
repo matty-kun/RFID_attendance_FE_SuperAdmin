@@ -107,7 +107,7 @@ export function LoginView() {
                 htmlFor="admin-identifier"
                 className="mb-1.5 block text-xs font-bold text-[#24133F]"
               >
-                Admin ID
+                Admin ID or Email
               </label>
               <div
                 className={`flex h-11 items-center gap-2.5 rounded-2xl border bg-white px-3.5 transition-all ${
@@ -121,7 +121,7 @@ export function LoginView() {
                   id="admin-identifier"
                   type="text"
                   autoComplete="username"
-                  placeholder="Enter your ID number"
+                  placeholder="Enter your ID number or email"
                   value={identifier}
                   onChange={(e) => {
                     setIdentifier(e.target.value);
