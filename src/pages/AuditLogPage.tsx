@@ -5,6 +5,7 @@ import { Dropdown } from '../components/common/Dropdown';
 import { Button } from '../components/common/Button';
 import { request } from '../services/apiClient';
 import { EmptyState } from '../components/common/EmptyState';
+import { StudentAvatar } from '../components/common/DefaultAvatar';
 import { adminService } from '../services/adminService';
 import type { AdminRecord } from '../types';
 import hawi from '../assets/illustrations/Hawi Finding.png';
@@ -491,13 +492,11 @@ export function AuditLogPage() {
                   {/* User / Admin */}
                   <td className="px-3.5 py-3.5">
                     <div className="flex items-center gap-2.5">
-                      {entry.user.avatarUrl ? (
-                        <img src={entry.user.avatarUrl} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
-                      ) : (
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F1E9FC] text-[10px] font-extrabold text-[#7026B7]" aria-hidden="true">
-                          {entry.user.initials}
-                        </span>
-                      )}
+                      <StudentAvatar
+                        src={entry.user.avatarUrl}
+                        alt={entry.user.name}
+                        className="h-7 w-7 shrink-0"
+                      />
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <span className="font-bold text-[13px] text-[#24133F]">
                           {entry.user.name}
