@@ -1965,18 +1965,6 @@ export function CardsPage() {
                 </div>
               )}
             </div>
-
-            {/* Optional Note */}
-            <label className="block text-xs font-semibold text-[#24133F]">
-              <span>Handoff Note (optional)</span>
-              <input
-                value={note}
-                onChange={e => setNote(e.target.value)}
-                maxLength={500}
-                placeholder="Reason or handoff detail (e.g. Initial issuance)"
-                className="mt-1.5 block h-10 w-full rounded-xl border border-[#E5E0EB] px-3 text-xs focus:border-[#7026B7] focus:outline-none focus:ring-4 focus:ring-purple-100 placeholder:text-[#A59AAB]"
-              />
-            </label>
           </div>
         )}
 
