@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, AlertCircle, Search, Users } from 'lucide-react';
+import { Activity, AlertCircle, Download, EyeOff, Loader2, Search, Users } from 'lucide-react';
 import { CalendarDatePicker } from '../components/common/CalendarDatePicker';
 import { Dropdown } from '../components/common/Dropdown';
 import { Button } from '../components/common/Button';
@@ -9,9 +9,93 @@ import { adminService } from '../services/adminService';
 import type { AdminRecord } from '../types';
 import hawi from '../assets/illustrations/Hawi Finding.png';
 
-interface AuditEvent { id: string; occurred_at: string; actor_id: string | null; actor_name: string; action: string; entity_type: string; entity_id: string | null; description: string }
+interface AuditEvent {
+  id: string;
+  occurred_at: string;
+  actor_id: string | null;
+  actor_name: string;
+  actor_role?: 'super_admin' | 'admin' | 'student' | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  description: string;
+}
 interface AuditPage { records: AuditEvent[]; total: number; page: number; limit: number }
-const labelForAction = (action: string) => action === 'attendance.time_in' ? 'Time In Recorded' : action === 'attendance.time_out' ? 'Time Out Recorded' : action.replaceAll('_', ' ').replace('.', ' · ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+const FRIENDLY_ACTION_LABELS: Record<string, string> = {
+  'attendance.time_in': 'Time In Recorded',
+  'attendance.time_out': 'Time Out Recorded',
+  'card.claimed': 'Card Claimed',
+  'card.unclaimed': 'Card Unclaimed',
+  'card.issue': 'Card Assigned',
+  'card.register': 'Card Registered',
+  'card.return': 'Card Returned',
+  'card.lost': 'Card Lost',
+  'card.damaged': 'Card Damaged',
+  'card.restore': 'Card Restored',
+  'card.archive': 'Card Archived',
+  'card.unarchive': 'Card Unarchived',
+  'card.updated': 'Card Updated',
+  'card.deleted': 'Card Deleted',
+  'student.assigned_admin': 'Assigned Admin',
+  'student.removed_admin': 'Removed Admin',
+  'student.bulk_created': 'Students Imported',
+  'session.excused_added': 'Marked Excused',
+  'session.excused_removed': 'Excuse Removed',
+  'authentication.login_success': 'Signed In',
+  'authentication.login_failed': 'Sign-In Failed',
+  'authentication.password_changed': 'Password Changed',
+  'event.activated': 'Event Activated',
+};
+
+const labelForAction = (action: string) =>
+  FRIENDLY_ACTION_LABELS[action] ||
+  action.replaceAll('_', ' ').replace('.', ' · ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+function badgeClassForAction(action: string) {
+  if (action === 'attendance.time_in' || action === 'card.claimed' || action === 'event.activated') {
+    return 'bg-[#E4F7EB] text-[#16883F]';
+  }
+  if (
+    action === 'attendance.time_out' ||
+    action.endsWith('.deleted') ||
+    action === 'card.lost' ||
+    action === 'card.damaged' ||
+    action === 'authentication.login_failed' ||
+    action.endsWith('.denied')
+  ) {
+    return 'bg-[#FDE8EA] text-[#C52736]';
+  }
+  if (
+    action === 'card.unclaimed' ||
+    action === 'student.removed_admin' ||
+    action.endsWith('.archived')
+  ) {
+    return 'bg-[#FEF3C7] text-[#B45309]';
+  }
+  if (action === 'authentication.login_success' || action === 'card.return') {
+    return 'bg-slate-100 text-slate-600';
+  }
+  return 'bg-[#F1E9FC] text-[#7025BE]';
+}
+
+function roleBadgeInfo(role: 'super_admin' | 'admin' | 'student' | null | undefined) {
+  if (role === 'super_admin') {
+    return { label: 'Super Admin', className: 'bg-[#F1E9FC] text-[#7026B7] border-[#E4D4FA]' };
+  }
+  if (role === 'admin') {
+    return { label: 'Admin', className: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+  }
+  if (role === 'student') {
+    return { label: 'Student', className: 'bg-slate-100 text-slate-600 border-slate-200' };
+  }
+  return null;
+}
+
+function csvCell(value: string) {
+  const safe = String(value ?? '').replace(/"/g, '""');
+  return `"${safe}"`;
+}
 
 function formatTimestamp(timestamp: string) {
   const date = new Date(timestamp);
@@ -51,6 +135,8 @@ export function AuditLogPage() {
   const [endDate, setEndDate] = useState('');
   const [actionFilter, setActionFilter] = useState('all');
   const [userFilter, setUserFilter] = useState('all');
+  const [hideLogins, setHideLogins] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [page, setPage] = useState(1);
   const [totalServer, setTotalServer] = useState(0);
   const pageSize = 30;
@@ -65,7 +151,18 @@ export function AuditLogPage() {
     setError('');
     try {
       const [attendanceRes, adminsRes, archivedAdminsRes] = await Promise.all([
-        request.get<AuditPage>('/audit', { params: { page, limit: pageSize, action: actionFilter, actor_id: userFilter, search: searchQuery, from: startDate, to: endDate } }),
+        request.get<AuditPage>('/audit', {
+          params: {
+            page,
+            limit: pageSize,
+            action: actionFilter,
+            actor_id: userFilter,
+            search: searchQuery,
+            from: startDate,
+            to: endDate,
+            ...(hideLogins ? { hide_logins: 'true' } : {}),
+          },
+        }),
         adminService.getAdmins(1, '', 100).catch(() => ({ admins: [], total: 0, page: 1, limit: 100 })),
         adminService.getAdmins(1, '', 100, true).catch(() => ({ admins: [], total: 0, page: 1, limit: 100 })),
       ]);
@@ -95,7 +192,7 @@ export function AuditLogPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, actionFilter, userFilter, searchQuery, startDate, endDate]);
+  }, [page, actionFilter, userFilter, searchQuery, startDate, endDate, hideLogins]);
 
   useEffect(() => {
     void loadData();
@@ -109,14 +206,69 @@ export function AuditLogPage() {
     return map;
   }, [admins]);
 
+  const handleExportCsv = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const allRows: AuditEvent[] = [];
+      const maxPages = 5; // Up to 500 matching rows
+      for (let p = 1; p <= maxPages; p++) {
+        const res = await request.get<AuditPage>('/audit', {
+          params: {
+            page: p,
+            limit: 100,
+            action: actionFilter,
+            actor_id: userFilter,
+            search: searchQuery,
+            from: startDate,
+            to: endDate,
+            ...(hideLogins ? { hide_logins: 'true' } : {}),
+          },
+        });
+        allRows.push(...res.records);
+        if (allRows.length >= res.total || res.records.length < 100) break;
+      }
+      const header = ['Date / Time', 'User / Admin', 'Role', 'Action', 'Description'];
+      const lines = [
+        header.map(csvCell).join(','),
+        ...allRows.map((rec) => {
+          const admin = rec.actor_id ? adminMap.get(rec.actor_id) : undefined;
+          const resolvedRole = rec.actor_role ?? (admin ? admin.role : null);
+          const roleText = roleBadgeInfo(resolvedRole)?.label ?? '';
+          return [
+            formatTimestamp(rec.occurred_at),
+            admin?.name || rec.actor_name,
+            roleText,
+            labelForAction(rec.action),
+            rec.description,
+          ]
+            .map(csvCell)
+            .join(',');
+        }),
+      ];
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const today = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `presnt-audit-log-${today}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   // Historical scans and new management events share one append-only feed.
   const mappedEntries = useMemo(() => {
     return records.map((rec) => {
       const admin = rec.actor_id ? adminMap.get(rec.actor_id) : undefined;
       const adminName = admin?.name || rec.actor_name;
-      const isTimeIn = rec.action === 'attendance.time_in';
+      const resolvedRole = rec.actor_role ?? (admin ? admin.role : null);
       const actionLabel = labelForAction(rec.action);
-      const badgeClass = isTimeIn ? 'bg-[#E4F7EB] text-[#16883F]' : rec.action === 'attendance.time_out' || rec.action.endsWith('.deleted') ? 'bg-[#FDE8EA] text-[#C52736]' : 'bg-[#F1E9FC] text-[#7025BE]';
+      const badgeClass = badgeClassForAction(rec.action);
 
       return {
         id: rec.id,
@@ -124,6 +276,7 @@ export function AuditLogPage() {
         user: {
           id: rec.actor_id,
           name: adminName,
+          roleBadge: roleBadgeInfo(resolvedRole),
           initials: getInitials(adminName),
           avatarUrl: admin?.avatar_url,
         },
@@ -156,6 +309,16 @@ export function AuditLogPage() {
             Read-only history of scans and management changes
           </p>
         </div>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={loading || isExporting || totalCount === 0}
+          onClick={() => void handleExportCsv()}
+          leftIcon={isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+        >
+          {isExporting ? 'Exporting…' : 'Export CSV'}
+        </Button>
       </div>
 
       {/* Filter Bar */}
@@ -215,6 +378,24 @@ export function AuditLogPage() {
             ...uniqueUsers,
           ]}
         />
+
+        {/* Hide Logins Toggle */}
+        <button
+          type="button"
+          onClick={() => {
+            setHideLogins((prev) => !prev);
+            setPage(1);
+          }}
+          aria-pressed={hideLogins}
+          className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all cursor-pointer ${
+            hideLogins
+              ? 'border-[#7026B7] bg-[#F4EEFB] text-[#7026B7]'
+              : 'border-[#E5E0EB] bg-white text-[#756883] hover:border-[#C7B8D9] hover:text-[#24133F]'
+          }`}
+        >
+          <EyeOff className="h-3.5 w-3.5" />
+          <span>Hide Logins</span>
+        </button>
       </div>
 
       {/* Audit Log Table */}
@@ -268,15 +449,15 @@ export function AuditLogPage() {
               <tr>
                 <td colSpan={4} className="p-0">
                   <EmptyState
-                    variant={search || startDate || endDate || actionFilter !== 'all' || userFilter !== 'all' ? 'no-search-results' : 'empty-list'}
-                    title={search || startDate || endDate || actionFilter !== 'all' || userFilter !== 'all' ? 'No audit log entries found' : 'No audit activity yet'}
+                    variant={search || startDate || endDate || actionFilter !== 'all' || userFilter !== 'all' || hideLogins ? 'no-search-results' : 'empty-list'}
+                    title={search || startDate || endDate || actionFilter !== 'all' || userFilter !== 'all' || hideLogins ? 'No audit log entries found' : 'No audit activity yet'}
                     description={
-                      search || startDate || endDate || actionFilter !== 'all' || userFilter !== 'all'
+                      search || startDate || endDate || actionFilter !== 'all' || userFilter !== 'all' || hideLogins
                         ? 'No events match the selected filters, keyword, or date range.'
                         : 'System events, scans, and administrative actions will be logged here.'
                     }
                     action={
-                      search || startDate || endDate || actionFilter !== 'all' || userFilter !== 'all'
+                      search || startDate || endDate || actionFilter !== 'all' || userFilter !== 'all' || hideLogins
                         ? {
                             label: 'Reset Filters',
                             variant: 'secondary',
@@ -286,6 +467,7 @@ export function AuditLogPage() {
                               setEndDate('');
                               setActionFilter('all');
                               setUserFilter('all');
+                              setHideLogins(false);
                               setPage(1);
                             },
                           }
@@ -315,9 +497,18 @@ export function AuditLogPage() {
                           {entry.user.initials}
                         </span>
                       )}
-                      <span className="font-bold text-[13px] text-[#24133F]">
-                        {entry.user.name}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span className="font-bold text-[13px] text-[#24133F]">
+                          {entry.user.name}
+                        </span>
+                        {entry.user.roleBadge && (
+                          <span
+                            className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${entry.user.roleBadge.className}`}
+                          >
+                            {entry.user.roleBadge.label}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </td>
 
