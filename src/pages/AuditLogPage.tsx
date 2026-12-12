@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, AlertCircle, Download, EyeOff, Loader2, Search, Users } from 'lucide-react';
+import { Activity, AlertCircle, Download, Eye, EyeOff, Loader2, Search, Users } from 'lucide-react';
 import { CalendarDatePicker } from '../components/common/CalendarDatePicker';
 import { Dropdown } from '../components/common/Dropdown';
 import { Button } from '../components/common/Button';
@@ -379,7 +379,7 @@ export function AuditLogPage() {
           ]}
         />
 
-        {/* Hide Logins Toggle */}
+        {/* Show / Hide Logins Toggle */}
         <button
           type="button"
           onClick={() => {
@@ -387,14 +387,15 @@ export function AuditLogPage() {
             setPage(1);
           }}
           aria-pressed={hideLogins}
+          title={hideLogins ? 'Click to show login entries' : 'Click to hide login entries'}
           className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all cursor-pointer ${
             hideLogins
               ? 'border-[#7026B7] bg-[#F4EEFB] text-[#7026B7]'
               : 'border-[#E5E0EB] bg-white text-[#756883] hover:border-[#C7B8D9] hover:text-[#24133F]'
           }`}
         >
-          <EyeOff className="h-3.5 w-3.5" />
-          <span>Hide Logins</span>
+          {hideLogins ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          <span>{hideLogins ? 'Logins Hidden' : 'Logins Visible'}</span>
         </button>
       </div>
 
