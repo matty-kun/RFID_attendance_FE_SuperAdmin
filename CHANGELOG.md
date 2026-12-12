@@ -2,6 +2,27 @@
 
 All notable changes to the Presnt Super Admin Web App are documented in this file.
 
+## [0.9.2](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/compare/v0.9.1...v0.9.2) (2026-12-12)
+
+
+### Features
+
+* assign/remove student as LSG admin ([#334](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/334)) ([129afe4](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/129afe478728964a5450b3699348a3c889bc640b))
+* **audit:** role badges, friendly action pills, Hide Logins toggle, and CSV export ([#344](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/344)) ([d242239](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/d2422392dbc3b003fe04468c9e283093b7cff911))
+* **profile:** add hover camera overlay to change Super Admin avatar ([#332](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/332)) ([2ed435c](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/2ed435c435fe1377e79106722c98f93f635cc0a8))
+* **ui:** use PageSkeleton inside layout on route load and static Hawi on boot ([#327](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/327)) ([b7abbfb](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/b7abbfbc20b14e2f96ee0d63a94135edf798c276))
+
+
+### Bug Fixes
+
+* **admins:** strip synthetic [@ndmc](https://github.com/ndmc).edu.ph domain on LSG admin accounts ([#338](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/338)) ([9865c98](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/9865c98de05cd36e8e620ccb1ddd177e472ad7c4))
+* **audit:** interactive Eye / EyeOff toggle for login visibility ([#346](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/346)) ([073297a](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/073297a4cc0df9e67adfd442eefde9751a30245b))
+* **audit:** use DefaultAvatar person icon in Audit Log ([#348](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/348)) ([55e2274](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/55e2274d7d6d525714d715e1a2136ada89b70ec6))
+* **auth:** update login label to Admin ID or Email ([#340](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/340)) ([bd129e1](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/bd129e1d81a6628f2941f558a3d21365aa30738b))
+* **cards:** remove handoff note from Issue RFID card modal ([#350](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/350)) ([b633a45](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/b633a45d12d6aa31461912ab34abed7d90a902fe))
+* **students:** update LSG Admin modal copy ([#336](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/336)) ([d7b06f4](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/d7b06f449416308e46e74983a812e4814735ced7))
+* **students:** use Admin instead of LSG on badge and drawer ([#342](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/issues/342)) ([f0a0c3a](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/commit/f0a0c3a82af82bc5a61d48afaf4e4153818a8358))
+
 ## [0.9.1](https://github.com/matty-kun/RFID_attendance_FE_SuperAdmin/compare/v0.9.0...v0.9.1) (2026-12-11)
 
 
